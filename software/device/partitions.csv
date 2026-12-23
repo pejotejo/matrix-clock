@@ -1,0 +1,5 @@
+# Keep the artwork, settings and network journal at their existing offsets.
+art,     data, undefined, 0x10000,  4M
+clock,   data, undefined, 0x410000, 8K
+config,  data, undefined, 0x412000, 8K
+factory, app,  factory,   0x420000, 10M

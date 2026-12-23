@@ -1,0 +1,34 @@
+name: matrix-clock
+services:
+  ha:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8123:8123"
+    volumes:
+      - ha-data:/config
+      - ./clock.yaml:/config/blueprints/automation/matrix_clock/clock.yaml:ro,Z
+  mqtt:
+    image: docker.io/library/eclipse-mosquitto:2.0
+    restart: unless-stopped
+    ports:
+      - "${MQTT_BIND_IP:?Set the broker host LAN address in .env}:1883:1883"
+    volumes:
+      - broker-accounts:/mosquitto/credentials
+      - ./mosquitto.conf:/etc/clock.conf:ro,Z
+      - ./clock.acl:/etc/clock.acl:ro,Z
+    environment:
+      CLOCK_ID: "${CLOCK_ID:?Set the clock ID in .env}"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        case "$$CLOCK_ID" in ""|*[!a-zA-Z0-9_-]*) exit 1 ;; esac
+        test "$${#CLOCK_ID}" -le 32
+        sed "s/CLOCK_ID/$$CLOCK_ID/g" /etc/clock.acl > /tmp/clock.acl
+        chown mosquitto:mosquitto /tmp/clock.acl /mosquitto/credentials/users
+        chmod 600 /tmp/clock.acl /mosquitto/credentials/users
+        exec mosquitto -c /etc/clock.conf
+volumes:
+  ha-data:
+  broker-accounts:

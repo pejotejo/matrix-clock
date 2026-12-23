@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Matrix clock · Library</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;accent-color:#ff5050;font:15px/1.5 system-ui,sans-serif;background:#090909;color:#f7f7f7}
+body{margin:auto;max-width:860px;padding:24px 18px 60px}
+header,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.03em}h2{font-size:18px}
+header:before{content:"";width:20px;height:20px;background:radial-gradient(circle,#ff5050 2px,transparent 3px) 0 0/7px 7px}
+header h1,.row span{flex:1}
+section,details{margin-top:16px;border:1px solid #343434;border-radius:14px;padding:18px;background:#131313}
+summary{font-size:17px;font-weight:650;cursor:pointer}
+p,small,label{color:#bbb;font-size:14px}p{margin-top:6px}
+button,input,select{background:#242424;color:inherit;font:inherit;border:1px solid #424242;border-radius:8px;min-height:38px;max-width:100%;padding:7px 11px}
+input[type=checkbox]{vertical-align:middle;min-height:auto}
+input[type=number]{width:90px}input[type=color]{vertical-align:middle;padding:4px}
+button{font-weight:550;cursor:pointer}button:hover{border-color:white}button:disabled{opacity:.55;cursor:default}
+.primary{color:#111;background:#ff5959;border-color:transparent}.danger{color:#ff7373}
+.tools{margin-top:14px}label{display:block}
+label input,label select{color:white}
+.row{border-top:1px solid #303030;padding:9px 0}
+#items{margin-top:14px}.row small{display:block;font-size:12px}
+#status{position:sticky;top:6px;z-index:2;background:#222;padding:9px 12px;border-radius:8px;display:block;margin:10px 0}
+#status:empty,[hidden]{display:none}
+canvas{display:block;background:black;image-rendering:pixelated;width:min(100%,384px);margin:18px auto;border-radius:4px}
+audio{max-width:100%;margin-top:12px}
+meter{width:128px}
+@media(max-width:540px){section,details{padding:14px}.row{gap:6px}button{padding:7px 9px}.row span{min-width:80px;overflow-wrap:anywhere}}
+</style>
+<header><h1>Matrix clock</h1><button id="lock" hidden>Lock</button></header>
+<output id="status" role="status"></output>
+<section id="login">
+<h2>Manage this clock</h2>
+<p>Use a trusted local network. HTTP sends your admin password without encryption.</p>
+<form id="unlock" class="tools" autocomplete="off">
+<input type="password" id="key" placeholder="Admin password" aria-label="Admin password" autocomplete="off" required>
+<button class="primary">Open library</button>
+</form>
+</section>
+<main hidden id="manager">
+<details id="creator">
+<summary>Add artwork</summary>
+<p>Choose one image or a sequence of PNG, JPEG or WebP files in filename order. A strip 32 pixels high splits into 64-pixel frames. Other images scale to fit.</p>
+<form id="editor">
+<div class="tools">
+<input type="file" id="files" multiple accept="image/png,image/jpeg,image/webp" required aria-label="Frame images">
+<select id="kind" aria-label="Artwork type"><option value="0">Animation</option><option value="1">Clock face</option></select>
+</div>
+<div class="tools">
+<label>Name <input id="name" required maxlength="20" placeholder="Morning light"></label>
+<label>Frame duration (ms) <input id="delay" type="number" min="32" max="60000" value="100" required></label>
+</div>
+<div class="tools" id="audio"><label>Soundtrack <select id="track"></select></label>
+<label id="customAudio" hidden>Audio clip (up to 30 seconds)
+<input id="clip" type="file" accept="audio/*"></label></div>
+<audio id="listen" controls hidden></audio>
+<div class="tools" id="layout" hidden>
+<label>Clock <select id="font"><option value="0">Large</option><option value="1">Compact</option></select></label>
+<label>X <input type="number" id="left" value="5" min="3" max="7" required></label>
+<label>Y <input type="number" id="top" value="9" min="3" max="15" required></label>
+<label>Digits <input type="color" id="ink" value="#ffffff"></label>
+<label><input type="checkbox" id="date"> Date</label>
+<label><input type="checkbox" id="alarm"> Next alarm</label>
+</div>
+<canvas id="preview" width="64" height="32" aria-label="Artwork preview"></canvas>
+<p id="estimate">The preview uses the 16-color palette sent to the clock.</p>
+<div class="tools"><button type="button" id="prepare">Preview</button><button type="button" id="export" disabled>Save pack</button><button class="primary" id="send" disabled>Upload</button></div>
+</form>
+</details>
+<details>
+<summary>Import a saved pack</summary>
+<div class="tools"><input type="file" id="pack" accept=".art" aria-label="Saved artwork pack"><button id="import">Import</button></div>
+<p>A pack replaces an uploaded item with the same name and type.</p>
+</details>
+
+<section>
+<header><h2>Library</h2><meter id="meter" min="0" max="4186112"></meter><small id="free"></small></header>
+<div class="tools">
+<select id="filter" aria-label="Filter library"><option value="all">Everything</option><option value="faces">Clock faces</option><option value="animations">Animations</option><option value="uploads">Uploaded</option><option value="hidden">Hidden</option></select>
+<button id="reload">Refresh</button>
+</div>
+<div id="items"></div>
+</section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let library, packed, timer, busy=false;
+async function request(path,body) {
+  const response=await fetch(path,{method:body===undefined?'GET':'POST',body,cache:'no-store',redirect:'error',
+    headers:{Authorization:'Basic '+btoa(String.fromCharCode(...new TextEncoder().encode('clock:'+$('key').value)))}});
+  if(!response.ok) throw Error(response.status===401 ? 'Check your admin password.' : (await response.text()) || 'Request failed. Refresh and retry.');
+  return body===undefined ? response.json() : null;
+}
+async function run(work,message='Working…') {
+  if(busy) return;
+  busy=true;
+  $('lock').disabled=true;
+  $('manager').inert=true;
+  $('status').textContent=message;
+  try { $('status').textContent=(await work())||''; }
+  catch(e) { $('status').textContent=e.message; }
+  finally { $('lock').disabled=false; $('manager').inert=false; busy=false; }
+}
+function drawList() {
+  const root=$('items'), filter=$('filter').value;
+  root.replaceChildren();
+  for(const [id,face,name,bytes,hidden] of library.items) {
+    if((filter==='faces'&&!face)||(filter==='animations'&&face)||(filter==='uploads'&&!bytes)||(filter==='hidden'&&!hidden)) continue;
+    const row=document.createElement('div'), label=document.createElement('span'), info=document.createElement('small');
+    row.className='row';
+    label.textContent=name;
+    info.textContent=(face?'Face':'Animation')+' · '+(bytes?bytes/1024+' KiB':'Built in')+(hidden?' · Hidden':'');
+    label.append(info);
+    row.append(label);
+    const revision=library.revision;
+    function action(text,verb) {
+      const button=document.createElement('button');
+      button.textContent=text;
+      if(verb==='delete') button.className='danger';
+      button.onclick=()=>run(async()=>{
+        if(verb==='delete'&&!confirm('Delete '+name+' from the clock?')) return;
+        await request('/art/change',[verb,revision,id].join(':'));
+        await refresh();
+        return verb==='select'?name+' selected.':'Library updated.';
+      });
+      row.append(button);
+    }
+    if(!hidden) action(face?'Apply':'Play','select');
+    if(bytes) action('Delete','delete');
+    else if(hidden) action('Show','show');
+    else action('Hide','hide');
+    root.append(row);
+  }
+  if(!root.childElementCount) root.textContent='No matching artwork.';
+}
+async function refresh() {
+  library=await request('/art/list');
+  $('meter').value=4186112-library.free;
+  $('free').textContent=library.free/1024+' KiB free';
+  const track=$('track'), old=track.value;
+  track.replaceChildren(new Option('Silent','0'));
+  for(const [id,face,name,bytes] of library.items)
+    if(!bytes&&!face) track.add(new Option(name,String(id+1)));
+  track.add(new Option('My audio file','255'));
+  track.value=old||'0';
+  drawList();
+  $('login').hidden=true;
+  $('manager').hidden=$('lock').hidden=false;
+}
+$('unlock').onsubmit=e=>{e.preventDefault();run(refresh)};
+$('filter').onchange=drawList;
+$('reload').onclick=()=>run(refresh);
+$('lock').onclick=()=>{$('key').value='';location.reload()};
+window.addEventListener('pagehide',()=>{$('key').value='';$('manager').hidden=true;$('login').hidden=false});
+async function upload(path,file) {
+  if(!file) throw Error('Choose a file first.');
+  await request(path,file);
+  await refresh();
+  return 'Artwork saved.';
+}
+$('import').onclick=()=>run(async()=>{
+  const file=$('pack').files[0];
+  if(!file||file.size>4186112) throw Error('Choose an .art pack under 4 MiB.');
+  if(confirm('Import this pack and replace any matching upload?')) return upload('/art/upload',file);
+});
+function seal(block) {
+  let crc=-1;
+  for(let i=0;i<block.length-4;i++) {
+    crc^=block[i];
+    for(let b=0;b<8;b++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  new DataView(block.buffer,block.byteOffset).setUint32(block.length-4,~crc,true);
+}
+function paletteFor(frames) {
+  // A bounded 5-bit histogram and median cuts keep conversion local on the phone.
+  const bins=new Map();
+  for(const frame of frames) for(let i=0;i<frame.length;i+=4) {
+    const r=frame[i],g=frame[i+1],b=frame[i+2],key=((r>>3)<<10)|((g>>3)<<5)|(b>>3);
+    if(!bins.has(key)) bins.set(key,[r,g,b,0]);
+    bins.get(key)[3]++;
+  }
+  let groups=[Array.from(bins.values())];
+  while(groups.length<16){
+    let best=0,index,axis;
+    groups.forEach((group,i)=>{
+      for(let c=0;c<3;c++){
+        let lo=255,hi=0,count=0;
+        for(const p of group){lo=Math.min(lo,p[c]);hi=Math.max(hi,p[c]);count+=p[3]}
+        const score=(hi-lo)*Math.sqrt(count);
+        if(score>best){best=score;index=i;axis=c}
+      }
+    });
+    if(!best) break;
+    const group=groups[index];
+    group.sort((a,b)=>a[axis]-b[axis]);
+    groups.push(group.splice(group.length>>1));
+  }
+  return groups.map(group=>{
+    const n=group.reduce((sum,p)=>sum+p[3],0);
+    return [0,1,2].map(c=>Math.round(group.reduce((sum,p)=>sum+p[c]*p[3],0)/n));
+  });
+}
+// Decode locally, downmix to mono, leave peak headroom and store G.711 μ-law.
+async function soundtrack() {
+  if($('track').value!=='255') return new Uint8Array();
+  const file=$('clip').files[0];
+  if(!file) throw Error('Choose an audio file first.');
+  if(file.size>16*1024*1024) throw Error('Choose a clip under 16 MiB.');
+  const rate=12000;
+  const decoded=await new OfflineAudioContext(1,1,rate).decodeAudioData(await file.arrayBuffer());
+  if(!decoded.length || decoded.length>30*rate) throw Error('Use up to 30 seconds of audio.');
+  const mix=new OfflineAudioContext(1,decoded.length,rate), src=mix.createBufferSource();
+  src.buffer=decoded;
+  src.connect(mix.destination);
+  src.start();
+  const samples=(await mix.startRendering()).getChannelData(0);
+  let peak=1;
+  for(const sample of samples) peak=Math.max(peak,Math.abs(sample));
+  return Uint8Array.from(samples,(v,i)=>{
+    const fade=Math.min(1,i/60,(samples.length-1-i)/60);
+    const magnitude=Math.round(Math.abs(v)*fade*16000/peak)+132;
+    const exponent=Math.floor(Math.log2(magnitude))-7;
+    return ~((v<0?128:0)|(exponent<<4)|((magnitude>>(exponent+3))&15));
+  });
+}
+function encode(frames,meta,audio) {
+  const palette=paletteFor(frames), data=new Uint8Array(96+1028*(frames.length+Math.ceil(audio.length/1024))), header=data.subarray(0,96);
+  header.set([65,82,84,49,meta.face,meta.flags,meta.x,meta.y,meta.delay,meta.delay>>8,frames.length,frames.length>>8]);
+  header.set(Array.from(meta.name,c=>c.charCodeAt(0)),12);
+  header.set(palette.flat(),32);
+  header.set([meta.ink>>16,meta.ink>>8,meta.ink,meta.sound,64,32],80);
+  new DataView(data.buffer).setUint32(86,audio.length,true);
+  seal(header);
+  for(let offset=0;offset<audio.length;offset+=1024) {
+    const start=96+(frames.length+offset/1024)*1028, block=data.subarray(start,start+1028);
+    block.set(audio.subarray(offset,offset+1024));
+    seal(block);
+  }
+  const cache=new Int8Array(32768).fill(-1);
+  frames.forEach((frame,f)=>{
+    const start=96+f*1028, block=data.subarray(start,start+1028);
+    for(let i=0;i<2048;i++) {
+      const r=frame[i*4],g=frame[i*4+1],b=frame[i*4+2],key=((r>>3)<<10)|((g>>3)<<5)|(b>>3);
+      if(cache[key]<0){
+        let best=Infinity;
+        palette.forEach(([R,G,B],j)=>{
+          const d=(r-R)**2+(g-G)**2+(b-B)**2;
+          if(d<best){best=d;cache[key]=j}
+        });
+      }
+      block[i>>1]|=cache[key]<<(i%2?0:4);
+    }
+    seal(block);
+  });
+  return data;
+}
+async function images() {
+  const source=document.createElement('canvas'), frames=[];
+  source.width=64;source.height=32;
+  const ctx=source.getContext('2d',{alpha:false,willReadFrequently:true});
+  ctx.imageSmoothingEnabled=false;
+  const max=Math.floor((library.free-96)/1028);
+  const files=Array.from($('files').files).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  for(const file of files) {
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('Use PNG, JPEG or WebP images.');
+    const image=await createImageBitmap(file);
+    try {
+      const count=image.height===32 && image.width%64===0 ? image.width/64 : 1;
+      if(frames.length+count>max) throw Error('This sequence exceeds available storage.');
+      const w=image.width/count,h=image.height,scale=Math.min(64/w,32/h);
+      for(let i=0;i<count;i++){
+        ctx.fillRect(0,0,64,32);
+        ctx.drawImage(image,i*w,0,w,h,Math.round((64-w*scale)/2),Math.round((32-h*scale)/2),Math.round(w*scale),Math.round(h*scale));
+        frames.push(ctx.getImageData(0,0,64,32).data);
+      }
+    } finally {image.close()}
+  }
+  return frames;
+}
+function preview(data) {
+  const ctx=$('preview').getContext('2d'),image=ctx.createImageData(64,32);
+  const digits=[[14,17,19,21,25,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],[30,1,1,14,1,1,30],[2,6,10,18,31,2,2],[31,16,16,30,1,1,30],[14,16,16,30,17,17,14],[31,1,2,4,8,8,8],[14,17,17,14,17,17,14],[14,17,17,15,1,1,14],[0,4,0,0,0,4,0]];
+  let frame=0;
+  function paint() {
+    for(let i=0;i<2048;i++){
+      const index=(data[96+1028*frame+(i>>1)]>>(i%2?0:4))&15;
+      image.data.set(data.subarray(32+index*3,35+index*3),i*4);
+      image.data[i*4+3]=255;
+    }
+    frame=(frame+1)%(data[10]+data[11]*256);
+    ctx.putImageData(image,0,0);
+    if(!data[4]) return;
+    const x=data[6],y=data[7],small=data[5]&1,s=small?1:2;
+    ctx.fillStyle='black';ctx.fillRect(x-1,y-1,small?31:56,7*s+2);
+    ctx.fillStyle='rgb('+data.slice(80,83).join(',')+')';
+    function digit(n,dx){
+      digits[n].forEach((row,j)=>{
+        for(let i=0;i<5;i++) if(row&(16>>i)) ctx.fillRect(x+dx+i*s,y+j*s,s,s);
+      });
+    }
+    if(small) [1,0,10,0,8].forEach((d,i)=>digit(d,i*6));
+    else {
+      [1,0,0,8].forEach((d,i)=>digit(d,[0,12,32,44][i]));
+      ctx.fillRect(x+26,y+3,2,2);ctx.fillRect(x+26,y+9,2,2);
+    }
+    const row=y>=9?2:24;
+    function info(x,w,text){
+      const color=ctx.fillStyle;
+      ctx.fillStyle='black';ctx.fillRect(x-1,row-1,w,7);
+      ctx.fillStyle=color;ctx.font='6px monospace';ctx.fillText(text,x,row+5);
+    }
+    if(data[5]&2) info(3,21,'21-06');
+    if(data[5]&4) info(37,26,'A 07:30');
+  }
+  paint();
+  if(data[10]+256*data[11]>1) timer=setInterval(paint,data[8]+256*data[9]);
+}
+function invalidate() {
+  clearInterval(timer);
+  packed=null;
+  $('export').disabled=$('send').disabled=true;
+  $('preview').getContext('2d').clearRect(0,0,64,32);
+  $('estimate').textContent='Preview the artwork before uploading.';
+  $('layout').hidden=$('kind').value!=='1';
+  $('left').disabled=$('top').disabled=$('layout').hidden;
+  const custom=$('track').value==='255';
+  $('customAudio').hidden=!custom;
+  $('clip').disabled=!custom;
+  $('listen').hidden=!custom||!$('clip').files.length;
+  if($('listen').hidden) $('listen').pause();
+}
+$('editor').oninput=invalidate;
+$('clip').onchange=()=>{
+  const player=$('listen');
+  if(player.src) URL.revokeObjectURL(player.src);
+  player.removeAttribute('src');
+  if($('clip').files.length) player.src=URL.createObjectURL($('clip').files[0]);
+  invalidate();
+};
+$('font').onchange=()=>{
+  const small=$('font').value==='1';
+  $('left').max=small?32:7;$('left').value=small?17:5;
+  $('top').max=small?22:15;$('top').value=small?12:9;
+};
+$('prepare').onclick=()=>run(async()=>{
+  invalidate();
+  if(!$('editor').reportValidity()) return;
+  const name=$('name').value.trim(),face=+$('kind').value,ink=parseInt($('ink').value.slice(1),16);
+  if(!/^[A-Za-z0-9 _-]{1,20}$/.test(name)) throw Error('Use 1–20 letters, digits, spaces, underscores or hyphens.');
+  if(library.items.some(([,f,n,b])=>f===!!face&&!b&&n.toLowerCase()===name.toLowerCase())) throw Error('Choose a name different from a built-in item.');
+  if(face&&!(ink&0x808080)) throw Error('Choose brighter digits for readability.');
+  const audio=await soundtrack();
+  const frames=await images();
+  if(96+1028*(frames.length+Math.ceil(audio.length/1024))>library.free)
+    throw Error('Artwork and audio exceed free storage. Use a shorter clip or fewer frames.');
+  packed=encode(frames,{name,face,ink,x:+$('left').value,y:+$('top').value,delay:+$('delay').value,
+    flags:+$('font').value+2*$('date').checked+4*$('alarm').checked,sound:+$('track').value},audio);
+  preview(packed);
+  $('estimate').textContent=frames.length+(frames.length===1?' frame · ':' frames · ')+Math.ceil(packed.length/4096)*4+' KiB'+(face?' · Sample time and indicators':'');
+  $('export').disabled=$('send').disabled=false;
+},'Preparing preview…');
+$('export').onclick=()=>{
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([packed]));
+  link.download=$('name').value.trim()+'.art';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('editor').onsubmit=e=>{
+  e.preventDefault();
+  if(!packed) return;
+  const existing=library.items.some(([,f,n])=>f===!!packed[4]&&n.toLowerCase()===$('name').value.trim().toLowerCase());
+  if(!existing||confirm('Replace the matching upload?')) run(()=>upload('/art/upload',packed),'Saving artwork…');
+};
+</script>
+</html>

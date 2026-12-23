@@ -1,0 +1,247 @@
+blueprint:
+  name: Matrix clock · time, weather and music
+  description: >
+    Send fresh snapshots over MQTT and route the clock wheel to a speaker.
+    For multiple sources create a dropdown helper whose options match the
+    selected entity IDs or their friendly names. Add one automation per clock.
+  domain: automation
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    clock_id:
+      name: Clock ID
+      description: Only the ID after matrix_clock/ in the clock's MQTT topic.
+      selector:
+        text: {}
+    cities:
+      name: Weather entities
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: weather
+          multiple: true
+    city_picker:
+      name: City dropdown (optional)
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: input_select
+    players:
+      name: Music players
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+          multiple: true
+    player_picker:
+      name: Speaker dropdown (optional)
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: input_select
+    moon_rise:
+      name: Next moonrise at home (optional timestamp sensor)
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    moon_set:
+      name: Next moonset at home (optional timestamp sensor)
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    moon_phase:
+      name: Moon phase at home (optional)
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+
+# Slow forecast providers must not delay player actions.
+mode: parallel
+max: 10
+trigger_variables:
+  clock_id: !input clock_id
+triggers:
+  - trigger: mqtt
+    topic: "matrix_clock/{{ clock_id }}/request"
+    payload: "sync"
+    id: sync
+  - trigger: homeassistant
+    event: start
+    id: sync
+  - trigger: time_pattern
+    minutes: "*"
+    id: minute
+  - trigger: state
+    entity_id: !input city_picker
+    id: city
+  - trigger: state
+    entity_id: !input players
+    id: player
+  - trigger: state
+    entity_id: !input player_picker
+    id: player
+  - trigger: mqtt
+    topic: "matrix_clock/{{ clock_id }}/media"
+    id: command
+variables:
+  base: "matrix_clock/{{ clock_id }}/feed/"
+  cities: !input cities
+  city_picker: !input city_picker
+  players: !input players
+  player_picker: !input player_picker
+  moon_rise: !input moon_rise
+  moon_set: !input moon_set
+  moon_phase: !input moon_phase
+  reason: "{{ trigger.id if trigger is defined and trigger.id is defined else 'sync' }}"
+  city_name: "{{ states(city_picker) if city_picker else '' }}"
+  city: >-
+    {% if not city_picker %}{{ cities | first | default('') }}
+    {% elif city_name in cities %}{{ city_name }}
+    {% else %}{{ expand(cities) | selectattr('name', 'eq', city_name) | map(attribute='entity_id') | first | default('') }}{% endif %}
+  speaker_name: "{{ states(player_picker) if player_picker else '' }}"
+  speaker: >-
+    {% if not player_picker %}{{ players | first | default('') }}
+    {% elif speaker_name in players %}{{ speaker_name }}
+    {% else %}{{ expand(players) | selectattr('name', 'eq', speaker_name) | map(attribute='entity_id') | first | default('') }}{% endif %}
+  features: "{{ state_attr(speaker, 'supported_features') | int(0) if speaker else 0 }}"
+actions:
+  - if: "{{ reason == 'command' }}"
+    then:
+      - variables:
+          cmd: "{{ trigger.payload.split('|') }}"
+      # Only the selected, allow-listed player can receive a wheel command.
+      - condition: template
+        value_template: "{{ speaker in players and cmd | length >= 2 and cmd[0] == players.index(speaker) | string }}"
+      - choose:
+          - conditions: "{{ cmd | length == 2 and cmd[1] == 'pause' and features | bitwise_and(1) != 0 }}"
+            sequence:
+              - action: media_player.media_pause
+                target:
+                  entity_id: "{{ speaker }}"
+          - conditions: "{{ cmd | length == 2 and cmd[1] == 'play' and features | bitwise_and(16384) != 0 }}"
+            sequence:
+              - action: media_player.media_play
+                target:
+                  entity_id: "{{ speaker }}"
+          - conditions: >-
+              {{ cmd | length == 3 and cmd[1] == 'volume' and features | bitwise_and(4)
+                 and cmd[2] is match('^[0-9]{1,3}$') and 0 <= cmd[2] | int(-1) <= 100 }}
+            sequence:
+              - action: media_player.volume_set
+                target:
+                  entity_id: "{{ speaker }}"
+                data:
+                  volume_level: "{{ cmd[2] | int / 100 }}"
+      - stop: Wheel command processed
+  - if: "{{ reason in ['sync', 'minute'] }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ base }}utc"
+          payload: "{{ as_timestamp(utcnow()) | int }}"
+          retain: false
+  - if: "{{ reason in ['sync', 'minute', 'player'] }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ base }}player"
+          retain: false
+          payload: >-
+            {%- if speaker and states(speaker) in ['playing', 'paused', 'idle'] -%}
+              {%- set title = (state_attr(speaker, 'media_title') or '') | replace('|', ' ') -%}
+              {%- set artist = (state_attr(speaker, 'media_artist') or '') | replace('|', ' ') -%}
+              {%- set level = state_attr(speaker, 'volume_level') -%}
+              {{ [players.index(speaker), states(speaker), features,
+                 (level * 100) | round(0) | int if level is number and 0 <= level <= 1 else '-',
+                 title[:64], artist[:64]] | join('|') }}
+            {%- else -%}offline{%- endif -%}
+  - condition: template
+    value_template: "{{ reason in ['sync', 'city'] or (reason == 'minute' and now().minute % 15 == 0) }}"
+  - if: "{{ not city or not has_value(city) }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ base }}weather"
+          payload: offline
+          retain: false
+      - stop: No weather source
+  - variables:
+      stamp: "{{ as_timestamp(utcnow()) | int }}"
+      forecasts: "{{ state_attr(city, 'supported_features') | int(0) }}"
+  - if: "{{ forecasts | bitwise_and(1) != 0 }}"
+    then:
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ city }}"
+        data:
+          type: daily
+        response_variable: daily
+        continue_on_error: true
+  - if: "{{ forecasts | bitwise_and(2) != 0 }}"
+    then:
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ city }}"
+        data:
+          type: hourly
+        response_variable: hourly
+        continue_on_error: true
+  # The dropdown may have changed while awaiting the provider.
+  - condition: template
+    value_template: "{{ not city_picker or city_name == states(city_picker) }}"
+  - action: mqtt.publish
+    data:
+      topic: "{{ base }}weather"
+      retain: false
+      payload: >-
+        {%- set unit = state_attr(city, 'temperature_unit') -%}
+        {%- macro temp(t) -%}
+          {%- if t is number and unit in ['°C', '°F'] -%}
+            {%- set c = (t - 32) / 1.8 if unit == '°F' else t -%}
+            {{- c | round(0) | int if -99 <= c <= 99 else '-' -}}
+          {%- else -%}-{%- endif -%}
+        {%- endmacro -%}
+        {%- macro event(value) -%}
+          {%- set dt = as_datetime(value, none) if value else none -%}
+          {{- as_local(dt).strftime('%H:%M') if dt else '-' -}}
+        {%- endmacro -%}
+        {%- set samples = namespace(today={}, hours=[], days=[]) -%}
+        {%- for d in (daily | default({}, true)).get(city, {}).get('forecast', []) -%}
+          {%- set dt = as_datetime(d.datetime, none) if d.datetime is defined else none -%}
+          {%- if dt and as_local(dt).date() == now().date() -%}
+            {%- set samples.today = d -%}
+          {%- elif dt and as_local(dt).date() > now().date() and samples.days | length < 4 -%}
+            {%- set samples.days = samples.days + [[as_local(dt).weekday(), d.condition | default('-'),
+                  temp(d.temperature), temp(d.templow)] | join(',')] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for h in (hourly | default({}, true)).get(city, {}).get('forecast', []) -%}
+          {%- set dt = as_datetime(h.datetime, none) if h.datetime is defined else none -%}
+          {%- if dt and samples.hours | length < 4 and as_timestamp(dt) >= stamp + (samples.hours | length * 10800) -%}
+            {%- set samples.hours = samples.hours + [[as_local(dt).hour, h.condition | default('-'), temp(h.temperature)] | join(',')] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- set p = samples.today.get('precipitation_probability') -%}
+        {%- set wind = state_attr(city, 'wind_speed') -%}
+        {%- set factor = {'km/h':1, 'm/s':3.6, 'mph':1.609344, 'kn':1.852, 'kt':1.852, 'ft/s':1.09728}.get(state_attr(city, 'wind_speed_unit')) -%}
+        {%- set name = (state_attr(city, 'friendly_name') or city.split('.')[1]) | replace('|', ' ') -%}
+        {%- set moon = states(moon_phase) if moon_phase and has_value(moon_phase) else '' -%}
+        {{ [stamp, name[:32], states(city), temp(state_attr(city, 'temperature')),
+            temp(samples.today.get('temperature')), temp(samples.today.get('templow')),
+            p | round(0) | int if p is number and 0 <= p <= 100 else '-',
+            (wind * factor) | round(0) | int if factor and wind is number and 0 <= wind * factor <= 999 else '-',
+            samples.hours | join(' '), samples.days | join(' '),
+            event(state_attr('sun.sun', 'next_rising')), event(state_attr('sun.sun', 'next_setting')),
+            event(states(moon_rise)) if moon_rise else '-', event(states(moon_set)) if moon_set else '-',
+            {'new_moon':'NEW', 'waxing_crescent':'WAX CRES', 'first_quarter':'FIRST Q', 'waxing_gibbous':'WAX GIB',
+            'full_moon':'FULL', 'waning_gibbous':'WAN GIB', 'last_quarter':'LAST Q', 'waning_crescent':'WAN CRES'}.get(moon, '')] | join('|') }}

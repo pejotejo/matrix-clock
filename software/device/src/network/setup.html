@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your matrix clock</title>
+<style>
+*{box-sizing:border-box}body{background:#090909;color:#f8f8f8;font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:32px 22px;max-width:480px}
+header{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:650;letter-spacing:2px}
+svg{color:#ff4848;width:36px}h1{font-size:30px;letter-spacing:-1px;margin:22px 0 0}
+p,small{display:block;color:#b1b1b1;margin:7px 0 18px;font-size:14px}label,summary{display:block;font-weight:600;margin:18px 0 6px}
+input,button{padding:12px;border-radius:8px;font:inherit;width:100%;margin-top:5px;border:1px solid #444;color:white;background:#171717}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#ea3535;margin:0 6px 0 0}
+input:focus{outline:2px solid #fc5959}button{background:#ee3939;color:white;font-weight:700;border:0;margin-top:22px;cursor:pointer}
+button:disabled{opacity:.55}section{border-top:1px solid #363636;padding-top:5px;margin-top:22px}output{display:block;color:#ff8383;margin-top:16px}
+</style>
+<header><svg viewBox="0 0 36 22" fill="currentColor"><path d="M0 1h6v6H0zm9 0h6v6H9zm9 0h6v6h-6zm9 0h6v6h-6zM0 10h6v6H0zm9 0h6v6H9zm9 0h6v6h-6zm9 0h6v6h-6z"/></svg> MATRIX CLOCK</header>
+<h1>Connect your clock</h1>
+<p>Choose a 2.4 GHz WPA2 network. Keep your phone connected to the clock until you save.</p>
+<form id="config" autocomplete="off">
+<label>Wi-Fi name<input name="ssid" required maxlength="32" autocomplete="off"></label>
+<label>Wi-Fi password<input name="pass" type="password" minlength="8" maxlength="63" required></label>
+<section><label>New clock password<input name="admin" required type="password" autocomplete="new-password"></label>
+<small>Choose a unique password for the artwork library on your home network.</small></section>
+<section>
+<label><input id="ha" type="checkbox"> Connect Home Assistant</label>
+<p>Optional. Use the MQTT broker configured in Home Assistant. The clock works without it.</p>
+<div id="broker" hidden>
+<label>Broker host<input name="host" autocapitalize="none" placeholder="mqtt.home.arpa" maxlength="128"></label>
+<label>Port<input name="port" type="number" min="1" max="65535" value="8883"></label>
+<label>MQTT username<input name="username" autocapitalize="none" maxlength="80"></label>
+<label>MQTT password<input name="password" type="password" maxlength="128"></label>
+<label><input id="tls" type="checkbox" checked> Verify broker with TLS</label>
+<div id="secure"><label>CA certificate in DER format<input type="file" id="ca"></label>
+<small>Use the DNS name on the certificate, TLS 1.3 and a P-256 CA. The clock checks the time over the internet before connecting.</small></div>
+<p id="plain" hidden>Unencrypted MQTT exposes passwords and commands to network observers. Only use on an isolated trusted network.</p>
+</div></section>
+<button id="save">Save and connect</button><output id="message" aria-live="polite"></output>
+</form>
+<script>
+const $=id=>document.getElementById(id),form=$('config');
+function show(){
+  $('broker').hidden=!$('ha').checked;
+  $('secure').hidden=!$('tls').checked;
+  $('plain').hidden=$('tls').checked;
+  $('ca').required=$('ha').checked&&$('tls').checked;
+  form.elements.host.required=$('ha').checked;
+}
+$('ha').onchange=show;
+$('tls').onchange=()=>{show();form.elements.port.value=$('tls').checked?8883:1883};
+show();
+form.onsubmit=async e=>{
+  e.preventDefault();$('save').disabled=true;
+  const data=Object.fromEntries(new FormData(form));
+  data.port=Number(data.port)||8883;data.tls=$('tls').checked;data.ca='';
+  if(!$('ha').checked){data.host=data.username=data.password=''}
+  try{
+    if(data.tls&&data.host){
+      const file=$('ca').files[0];
+      if(file.size>2048)throw Error('Use a DER certificate up to 2 KiB.');
+      data.ca=btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
+    }
+    $('message').textContent='Saving…';
+    const res=await fetch('/setup',{method:'POST',headers:{'X-Clock-Setup':'1','Content-Type':'application/json'},body:JSON.stringify(data)});
+    const text=await res.text();
+    if(!res.ok)throw Error(text);
+    $('message').textContent=text;
+    form.reset();show();
+  }catch(e){$('message').textContent=e.message;$('save').disabled=false}
+};
+</script></html>

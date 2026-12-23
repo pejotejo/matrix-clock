@@ -1,0 +1,16 @@
+user clock
+topic read homeassistant/status
+topic read matrix_clock/CLOCK_ID/set/+
+topic read matrix_clock/CLOCK_ID/feed/+
+topic write homeassistant/+/matrix_clock_CLOCK_ID/+/config
+topic write matrix_clock/CLOCK_ID/availability
+topic write matrix_clock/CLOCK_ID/state
+topic write matrix_clock/CLOCK_ID/request
+topic write matrix_clock/CLOCK_ID/media
+
+user home-assistant
+topic read homeassistant/#
+topic write homeassistant/status
+topic read matrix_clock/CLOCK_ID/#
+topic write matrix_clock/CLOCK_ID/set/+
+topic write matrix_clock/CLOCK_ID/feed/+

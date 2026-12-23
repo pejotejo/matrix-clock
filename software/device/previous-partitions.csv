@@ -1,0 +1,7 @@
+# Name, Type, SubType, Offset, Size
+otadata, data, ota,       0x9000,   8K
+art,     data, undefined, 0x10000,  4M
+clock,   data, undefined, 0x410000, 8K
+config,  data, undefined, 0x412000, 8K
+ota_0,   app,  ota_0,     0x420000, 5M
+ota_1,   app,  ota_1,     0x920000, 5M

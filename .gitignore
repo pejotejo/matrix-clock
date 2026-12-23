@@ -1,0 +1,15 @@
+/target/
+# Keep deployment keys, local settings and private releases out of Git.
+ota.key
+ota.key.config
+*.ota
+
+config.key
+.env
+.env.*
+*.pem
+*.key
+*.der
+*.art
+.alarm-clock/
+/.cargo/config.toml

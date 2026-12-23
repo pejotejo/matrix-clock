@@ -1,0 +1,15 @@
+[package]
+name = "simulator"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+clock-link = { path = "../link" }
+clock.workspace = true
+gpui = "0.2.2"
+chrono = { workspace = true, features = ["clock"] }
+cpal = "0.15"
+serde_json = "1"
+embedded-storage = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs","std"] }

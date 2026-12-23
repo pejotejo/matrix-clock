@@ -1,0 +1,230 @@
+use crate::{Face, Sound};
+use heapless::Vec;
+use serde::{Deserialize, Serialize};
+
+// Eight alarms with long snooze timestamps still fit one 128-byte flash record.
+pub const MAX_ALARMS: usize = 8;
+pub type Alarms = Vec<Alarm, MAX_ALARMS>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Alarm {
+    pub hour: u8,
+    pub minute: u8,
+    pub enabled: bool,
+    pub sound: Sound,
+    pub(crate) snoozed_until: Option<i64>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    pub(crate) alarms: Alarms,
+    pub(crate) brightness: u8,
+    pub(crate) volume: u8,
+    pub(crate) dismissed_minute: Option<i64>,
+    pub(crate) face: Face,
+    // The old postcard boolean occupies exactly one byte. Preserve its low
+    // bit for mute and use the other seven for page visibility.
+    #[serde(alias = "animations_muted", deserialize_with = "read_flags")]
+    pub(crate) flags: u8,
+    pub(crate) contrast_offset: i8,
+    pub(crate) snooze_offset: i8,
+    // Zero is the compact 1..=len order used by all previous flash records.
+    #[serde(default)]
+    pub(crate) alarm_mask: u8,
+}
+
+fn read_flags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    if !d.is_human_readable() {
+        return u8::deserialize(d);
+    }
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Old(bool),
+        Flags(u8),
+    }
+    Ok(match Value::deserialize(d)? {
+        Value::Old(muted) => u8::from(muted),
+        Value::Flags(flags) => flags,
+    })
+}
+
+fn default_contrast_offset() -> i8 {
+    7 - 5 // Stored relative to the neutral contrast level.
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            alarms: (7..=9)
+                .map(|hour| Alarm {
+                    hour,
+                    ..Alarm::default()
+                })
+                .collect(),
+            brightness: 6,
+            volume: 4,
+            dismissed_minute: None,
+            face: Face::Classic,
+            flags: 0,
+            contrast_offset: default_contrast_offset(),
+            snooze_offset: 0,
+            alarm_mask: 0,
+        }
+    }
+}
+
+impl Settings {
+    const ALL_PAGES: u8 = (1 << crate::navigation::PAGES.len()) - 1;
+
+    pub(crate) fn muted(&self) -> bool {
+        self.flags & 1 != 0
+    }
+    pub(crate) fn set_muted(&mut self, muted: bool) {
+        self.flags = (self.flags & !1) | u8::from(muted);
+    }
+    pub(crate) fn hidden_pages(&self) -> u8 {
+        self.flags >> 1
+    }
+    pub fn page_visible(&self, index: usize) -> bool {
+        index < crate::navigation::PAGES.len() && self.hidden_pages() & (1 << index) == 0
+    }
+
+    pub(crate) fn set_visible(&mut self, index: usize, show: bool) -> Option<()> {
+        let bit = 1 << index;
+        let next = if show {
+            self.hidden_pages() & !bit
+        } else {
+            self.hidden_pages() | bit
+        };
+        if next == Self::ALL_PAGES {
+            return None;
+        }
+        self.flags = (next << 1) | (self.flags & 1);
+        Some(())
+    }
+
+    pub(crate) fn alarm_rows(&self) -> usize {
+        self.alarms.len() + usize::from(!self.alarms.is_full())
+    }
+
+    pub(crate) fn contrast(&self) -> u8 {
+        (self.contrast_offset + 5) as u8
+    }
+
+    pub(crate) fn snooze_minutes(&self) -> u8 {
+        (9 + self.snooze_offset) as u8
+    }
+
+    fn occupied(&self) -> u8 {
+        if self.alarm_mask == 0 {
+            ((1u16 << self.alarms.len()) - 1) as u8
+        } else {
+            self.alarm_mask
+        }
+    }
+
+    pub(crate) fn alarm_index(&self, slot: usize) -> Option<usize> {
+        if slot >= MAX_ALARMS || self.occupied() & (1 << slot) == 0 {
+            return None;
+        }
+        Some((self.occupied() & ((1 << slot) - 1)).count_ones() as usize)
+    }
+
+    pub(crate) fn add_alarm(&mut self, alarm: Alarm) -> Option<usize> {
+        let mask = self.occupied();
+        if self.alarms.is_full() {
+            return None;
+        }
+        let index = mask.trailing_ones() as usize;
+        self.alarms.insert(index, alarm).ok()?;
+        self.alarm_mask = mask | (1 << index);
+        Some(index)
+    }
+
+    pub(crate) fn delete_alarm(&mut self, index: usize) {
+        let slot = (0..MAX_ALARMS)
+            .find(|&slot| self.alarm_index(slot) == Some(index))
+            .unwrap();
+        self.alarm_mask = self.occupied() & !(1 << slot);
+        self.alarms.remove(index);
+    }
+
+    pub fn valid(&self) -> bool {
+        if self.alarm_mask != 0 && self.alarm_mask.count_ones() as usize != self.alarms.len() {
+            return false;
+        }
+        self.hidden_pages() < Self::ALL_PAGES
+            && self.alarms.iter().all(|a| {
+                a.hour < 24
+                    && a.minute < 60
+                    && a.snoozed_until
+                        .is_none_or(|ts| chrono::DateTime::from_timestamp(ts, 0).is_some())
+            })
+            && (1..=10).contains(&self.brightness)
+            && (1..=10).contains(&self.volume)
+            && (-4..=5).contains(&self.contrast_offset)
+            && (-8..=21).contains(&self.snooze_offset)
+            && self.dismissed_minute.is_none_or(|m| {
+                m.checked_mul(60)
+                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .is_some()
+            })
+    }
+}
+
+// Read the original three-alarm layout from CLK1 flash and simulator JSON.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OldAlarm {
+    hour: u8,
+    minute: u8,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+pub struct LegacySettings {
+    alarms: [OldAlarm; 3],
+    brightness: u8,
+    volume: u8,
+    dismissed_minute: Option<i64>,
+    #[serde(default)]
+    face: Face,
+    #[serde(default)]
+    sounds: [Sound; 3],
+    #[serde(default)]
+    animations_muted: bool,
+    #[serde(default = "default_contrast_offset")]
+    contrast_offset: i8,
+    #[serde(default)]
+    snooze_offset: i8,
+    #[serde(default)]
+    snoozed_until: [Option<i64>; 3],
+}
+
+impl From<LegacySettings> for Settings {
+    fn from(old: LegacySettings) -> Self {
+        Self {
+            alarms: old
+                .alarms
+                .into_iter()
+                .enumerate()
+                .map(|(i, a)| Alarm {
+                    hour: a.hour,
+                    minute: a.minute,
+                    enabled: a.enabled,
+                    sound: old.sounds[i],
+                    snoozed_until: old.snoozed_until[i],
+                })
+                .collect(),
+            brightness: old.brightness,
+            volume: old.volume,
+            dismissed_minute: old.dismissed_minute,
+            face: old.face,
+            flags: u8::from(old.animations_muted),
+            contrast_offset: old.contrast_offset,
+            snooze_offset: old.snooze_offset,
+            alarm_mask: 0,
+        }
+    }
+}
