@@ -15,7 +15,7 @@ See [power and speaker wiring](wiring/power.svg). Switch off the supply and unpl
 
 ## GPIO map
 
-The [panel diagram](wiring/panel.svg) and [controls diagram](wiring/controls.svg) show the original assembly. The controls diagram labels the earlier demo actions. The table gives the current [firmware assignments](../software/device/src/hardware.rs).
+Use the [panel diagram](wiring/panel.svg) and [controls diagram](wiring/controls.svg) with the [firmware pin assignments](../software/device/src/hardware.rs) below.
 
 | Connection | ESP32-S3 GPIO |
 | --- | --- |

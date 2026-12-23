@@ -18,7 +18,7 @@ espup install -t esp32s3 -v 1.100.0.0
 
 For an existing checkout, use `git pull --ff-only` instead of cloning again. The script loads `~/export-esp.sh`. A build alone never touches the board.
 
-**Keep the configuration key.** Back up `~/.alarm-clock/config.key` privately. Existing installations reuse `~/.alarm-clock/ota.key.config` if present and no new key exists. When switching computers, restore the original key before running keygen. Set `CLOCK_KEY_FILE` to choose another path. The key protects the Wi-Fi and broker settings and determines the stable setup code. A different key requires setup again. Keep build artifacts private because the device image contains the key. An unkeyed build is only a compile check.
+**Keep the configuration key.** Back up the file printed by `keygen` privately. The default path is `~/.alarm-clock/config.key`. When switching computers, restore the same key before running `keygen`. Set `CLOCK_KEY_FILE` to choose another path. The key protects the Wi-Fi and broker settings and determines the stable setup code. A different key requires setup again. Keep build artifacts private because the device image contains the key. An unkeyed build is only a compile check.
 
 ## Connect and flash
 
@@ -26,19 +26,19 @@ For an existing checkout, use `git pull --ff-only` instead of cloning again. The
 2. Identify the port using `espflash list-ports`. Compare the list with the board unplugged if needed. Linux ports often look like `/dev/ttyACM0`, macOS ports like `/dev/cu.usbmodem1101`. On Linux ensure your account can access the serial port.
 3. Run **one** command below with the actual port. Both build from source, check the board and back up the alarm settings before writing.
 
-For an existing clock, including the previous dual-slot version, use
+For a clock already running this project, use
 
 ```sh
 ./software/deploy.sh flash --port /dev/ttyACM0
 ```
 
-For a blank board or a dedicated board whose old contents you intend to replace, use
+For a blank board or one you intend to repurpose, use
 
 ```sh
 ./software/deploy.sh provision --port /dev/ttyACM0
 ```
 
-**Provisioning an unknown layout overwrites data**, including the previous application, artwork and network regions. Back up anything needed first. Normal flash refuses unknown layouts. Both commands keep the 8 KiB settings journal at `0x410000`. They preserve existing artwork and encrypted configuration on recognized library layouts. The oldest factory layout has no library and its application region becomes blank artwork space.
+**Back up the board before provisioning.** On an unknown layout, `provision` overwrites the application and clears the artwork and network regions. Normal `flash` refuses unknown layouts. On the [clock layout](device/partitions.csv), flashing preserves alarms, preferences, artwork and encrypted network settings. Use the same configuration key to keep Wi-Fi and Home Assistant connected.
 
 4. Wait for **Verified settings. Starting the clock.** Check the time, saved alarms, a ringtone preview and the display. Unplug USB before restoring the external ESP power connection. Follow [Wi-Fi setup](../README.md#connect-a-phone) for a new board.
 
@@ -48,4 +48,4 @@ For a blank board or a dedicated board whose old contents you intend to replace,
 - **Layout unknown** — verify the board and inspect the saved table before considering provisioning. If the script stopped before writing, tap RESET to return to the existing firmware.
 - **Write interrupted** — reconnect by USB and retry the normal flash. Keep the original backup. The script compares two pre-flash reads and one post-flash read of the settings journal under `~/.alarm-clock/backups/`. These backups do not include artwork or credentials. Keep exported artwork packs separately.
 
-The [partition table](device/partitions.csv) places artwork at `0x10000` (4 MiB), settings at `0x410000` (8 KiB), network configuration at `0x412000` (8 KiB) and the single factory application at `0x420000` (10 MiB). The [previous table](device/previous-partitions.csv) is only used to recognize upgrades.
+The [partition table](device/partitions.csv) places artwork at `0x10000` (4 MiB), settings at `0x410000` (8 KiB), network configuration at `0x412000` (8 KiB) and the single factory application at `0x420000` (10 MiB).

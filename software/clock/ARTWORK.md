@@ -24,7 +24,7 @@ Sound loops independently of the picture. The browser downmixes uploaded clips t
 
 The 4 MiB partition holds up to 16 uploads. Two 4 KiB sectors store alternating directory records. An upload needs a contiguous free range rounded up to 4 KiB, including when replacing another item. Delete an unused upload to free space. A ten-second loop at 12 frames per second takes 124 KiB including allocation overhead.
 
-The writer verifies each block on receipt and reads it back after programming. It publishes the new directory only after the entire upload succeeds. Interrupting an upload leaves the previous version available. The clock reads one frame when the frame number changes and loads the current audio clip in small batches. It falls back to a built-in display if reading the frame fails.
+The writer verifies each block on receipt and reads it back after programming. It publishes the new directory only after the entire upload succeeds. If an upload stops early, the installed artwork stays available. The clock reads one frame when the frame number changes and loads the current audio clip in small batches. It falls back to a built-in display if reading the frame fails.
 
 ## ART1 binary format
 
@@ -49,6 +49,6 @@ All multi-byte numbers use little-endian order. A file contains a 96-byte header
 
 Each frame holds 1,024 pixel bytes in row-major order. The high nibble selects the first pixel's palette entry and the low nibble selects the second. The last four bytes hold that frame's CRC-32.
 
-For embedded audio append one G.711 μ-law byte per sample at 12,000 Hz, mono, without a WAV header. Pack 1,024 samples per block, pad the last block with zeros and append a CRC-32 of the entire padded payload. Padding is excluded from playback. The frame count at offset 10 excludes audio. Total bytes equal `96 + 1028 × (frames + ceil(samples / 1024))`. The CRC at offset 92 covers the first 92 bytes. Older silent or built-in animation packs still load. Upgrade older firmware by USB before importing packs with embedded audio.
+For embedded audio append one G.711 μ-law byte per sample at 12,000 Hz, mono, without a WAV header. Pack 1,024 samples per block, pad the last block with zeros and append a CRC-32 of the entire padded payload. Padding is excluded from playback. The frame count at offset 10 excludes audio. Total bytes equal `96 + 1028 × (frames + ceil(samples / 1024))`. The CRC at offset 92 covers the first 92 bytes.
 
 Built-in IDs follow [the scene table](src/animations.rs) starting at 1. In order they are Starship, Crab, Flowers, Winter, Dragon, Cabin fire, Aquarium, Train, Matrix, Lighthouse, Fireworks, Hamburg, Neon drive, Unicorn, Thunderstorm, Fireflies, Frogs and Eyes.

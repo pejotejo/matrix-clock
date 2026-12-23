@@ -8,7 +8,7 @@
 <path d="M40 151L860 151" fill="none" stroke="#D2E0E7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M40 1207L860 1207" fill="none" stroke="#D2E0E7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="40" y="1237" text-anchor="start" font-size="16" fill="#486174" font-weight="700">01   Power &amp; audio    /    02   ESP &amp; ribbon    /    03   Controls &amp; OE</text>
-<text x="860" y="1237" text-anchor="end" font-size="16" fill="#007764" font-weight="700">JUKEBOX    /    64 × 32</text>
+<text x="860" y="1237" text-anchor="end" font-size="16" fill="#007764" font-weight="700">CLOCK    /    64 × 32</text>
 <text x="40" y="195" text-anchor="start" font-size="26" fill="#122B40" font-weight="700">One regulated 5 V DC supply</text>
 <text x="860" y="195" text-anchor="end" font-size="17" fill="#486174" font-weight="700">6 A recommended  /  30 W</text>
 <text x="40" y="224" text-anchor="start" font-size="19" fill="#486174" font-weight="400">Run each branch directly from the supply. All three devices share the same ground.</text>

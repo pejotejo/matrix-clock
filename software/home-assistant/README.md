@@ -77,7 +77,7 @@ Reload **Automations** under **Developer tools → YAML**. Skip copying and relo
 - **Page** opens a page directly. **Show …** switches control inclusion in the side-button cycle. One page must stay visible. **Current view** reports the active subpage. **Weather view**, **Animation**, **Game** and **Settings view** select a destination. Selecting a game highlights it. Start it locally. Games, edits and ringing alarms can block navigation.
 - **Clock face**, **Brightness**, **Volume**, **Contrast**, **Snooze minutes**, **Set local time** and **Mute artwork** mirror the [physical controls](../../README.md#pages). Automatic time sync supersedes manual time. The device configuration link opens the [artwork library](../clock/ARTWORK.md) from a browser that can reach the clock.
 - **Add disabled alarm** fills the first free slot at 07:00. Set time, tone and enabled state, or open its editor on the clock. Slots stay stable when another alarm is removed. **Next alarm**, **Ringing** and **Snoozing** report status. **Snooze** and **Dismiss** apply to the current occurrence.
-- **Request deletion** and **Request reset** require **Confirm within 15 seconds**. Check **Pending confirmation** first. An intervening settings change cancels the request. Reset restores preferences and default alarms, keeping uploads and network credentials.
+- **Request deletion** and **Request reset** require **Confirm within 15 seconds**. Check **Pending confirmation** first. An intervening settings change cancels the request. Reset restores default preferences and alarms and clears snoozes. Wi-Fi, MQTT, the admin password, current time and uploaded artwork stay intact. The clock stays connected to Home Assistant.
 
 ## Troubleshooting
 
