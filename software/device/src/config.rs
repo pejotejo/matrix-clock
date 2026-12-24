@@ -88,6 +88,45 @@ pub fn parse(bytes: &[u8]) -> Result<Config> {
 
 const SECTOR: usize = 4096;
 const LIMIT: usize = SECTOR - 36;
+// Use the inactive credentials slot as a durable request. Never reconnect
+// with the fallback credentials if power fails during a factory reset.
+const RESET: &[u8; 16] = b"CLOCK-RESET-ALL!";
+fn reset_slot(flash: &mut impl ReadNorFlash) -> Result<Option<u32>> {
+    let mut tag = [0; RESET.len()];
+    for offset in [0, SECTOR as u32] {
+        flash.read(offset, &mut tag).map_err(|_| "Reset read")?;
+        if &tag == RESET {
+            return Ok(Some(offset));
+        }
+    }
+    Ok(None)
+}
+
+pub fn request_reset(flash: &mut impl NorFlash, journal: Option<&Journal>) -> Result<()> {
+    let offset = journal.map_or(0, |j| (1 - j.sequence % 2) * SECTOR as u32);
+    flash
+        .erase(offset, offset + SECTOR as u32)
+        .map_err(|_| "Reset erase")?;
+    flash.write(offset, RESET).map_err(|_| "Reset write")?;
+    if reset_slot(flash)? != Some(offset) {
+        return Err("Reset readback");
+    }
+    Ok(())
+}
+
+/// Erase the fallback credentials first. Only clear the returned sector
+/// after all other user data has been erased.
+pub fn resume_reset(flash: &mut impl NorFlash) -> Result<Option<core::ops::Range<u32>>> {
+    let Some(marker) = reset_slot(flash)? else {
+        return Ok(None);
+    };
+    let other = SECTOR as u32 - marker;
+    flash
+        .erase(other, other + SECTOR as u32)
+        .map_err(|_| "Credentials erase")?;
+    Ok(Some(marker..marker + SECTOR as u32))
+}
+
 pub struct Journal {
     sequence: u32,
     cipher: Aes256Gcm,
@@ -177,6 +216,7 @@ fn read(flash: &mut impl ReadNorFlash, slot: u32) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     use embedded_storage::nor_flash::{ErrorType, NorFlashErrorKind};
+    const FORM: &str = r#"{"ssid":"home","pass":"12345678","admin":"a separate password","host":"mqtt.local","username":"clock","password":"example","port":1883,"tls":false,"ca":""}"#;
     struct Memory([u8; 2 * SECTOR]);
     impl ErrorType for Memory {
         type Error = NorFlashErrorKind;
@@ -205,6 +245,30 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_factory_reset_never_recovers_either_credentials_slot() {
+        let key = "03".repeat(32);
+        for saves in [2, 3] {
+            let mut flash = Memory([0xff; SECTOR * 2]);
+            let (mut journal, _) = Journal::open(&mut flash, &key).unwrap();
+            for nonce in 0..saves {
+                journal
+                    .save(&mut flash, FORM.as_bytes(), [nonce; 12])
+                    .unwrap();
+            }
+            assert!(resume_reset(&mut flash).unwrap().is_none());
+            assert!(Journal::open(&mut flash, &key).unwrap().1.is_some());
+            request_reset(&mut flash, Some(&journal)).unwrap();
+            let marker = resume_reset(&mut flash).unwrap().unwrap();
+            assert!(Journal::open(&mut flash, &key).unwrap().1.is_none());
+            // A reboot halfway through erasing the other partitions retries the wipe.
+            assert_eq!(resume_reset(&mut flash).unwrap().unwrap(), marker);
+            flash.erase(marker.start, marker.end).unwrap();
+            assert!(resume_reset(&mut flash).unwrap().is_none());
+            assert!(flash.0.iter().all(|&b| b == 0xff));
+        }
+    }
+
+    #[test]
     fn stable_setup_password_is_specific_to_board_and_key() {
         let code = |key: &str, id| setup_code(&key.repeat(32), id).unwrap();
         assert_eq!(code("12", "a"), code("12", "a"));
@@ -214,7 +278,7 @@ mod tests {
 
     #[test]
     fn damaged_credentials_recover_last_authenticated_record() {
-        let form = r#"{"ssid":"home","pass":"12345678","admin":"a separate password","host":"mqtt.local","username":"clock","password":"example","port":1883,"tls":false,"ca":""}"#;
+        let form = FORM;
         assert!(parse(form.as_bytes()).is_ok());
         for password in ["a", "æ 🌕", &"long".repeat(200)] {
             let input = form.replace("a separate password", password);

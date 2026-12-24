@@ -30,7 +30,7 @@ pub async fn serve(controller: &mut WifiController<'static>, board: &Shared) -> 
     board.borrow_mut().clock.wifi_view(NetworkView {
         name: name.as_str().try_into().ok()?,
         pass: pass.as_str().try_into().ok()?,
-        status: "PUSH FOR QR".try_into().ok()?,
+        status: "BACK TO CANCEL".try_into().ok()?,
         ..Default::default()
     });
     let mut resources = StackResources::<4>::new();

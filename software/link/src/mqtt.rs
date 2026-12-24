@@ -281,6 +281,26 @@ mod tests {
     use super::*;
     use mqttrust::encoding::v4::decode_slice;
     #[test]
+    fn factory_reset_requires_fresh_confirmation() {
+        let mut clock = Clock::boot(Settings::default(), None);
+        let mut session = Session::new("test", "", 0).unwrap();
+        let request = "matrix_clock/test/set/reset";
+        let confirm = "matrix_clock/test/set/confirm";
+        session.message(&mut clock, request, "CONFIRM", 0);
+        session.message(&mut clock, request, "PRESS", 1);
+        session.message(&mut clock, confirm, "PRESS", 15001);
+        assert!(!clock.factory_reset_requested());
+        session.message(&mut clock, request, "PRESS", 16000);
+        session.message(&mut clock, "matrix_clock/test/set/volume", "9", 16001);
+        session.message(&mut clock, confirm, "PRESS", 16002);
+        assert!(!clock.factory_reset_requested());
+        session.message(&mut clock, request, "PRESS", 17000);
+        assert!(!clock.factory_reset_requested());
+        session.message(&mut clock, confirm, "PRESS", 17001);
+        assert!(clock.factory_reset_requested());
+    }
+
+    #[test]
     fn discovery_and_fragmented_commands() {
         let mut clock = Clock::boot(Settings::default(), None);
         let mut s = Session::new("test", "http://10.0.0.2/art", 0).unwrap();

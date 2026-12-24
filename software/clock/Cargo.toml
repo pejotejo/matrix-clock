@@ -11,4 +11,3 @@ heapless = { version = "0.9", features = ["serde"] }
 crc32fast = { version = "1", default-features = false }
 embedded-storage = "0.3"
 postcard = { version = "1", default-features = false }
-qrcodegen-no-heap = "1.8"

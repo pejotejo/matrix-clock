@@ -175,6 +175,7 @@ impl Exchange {
         Ok(false)
     }
 }
+#[derive(Default)]
 pub struct Connection {
     mqtt: Option<Remote>,
     http: Option<TcpListener>,

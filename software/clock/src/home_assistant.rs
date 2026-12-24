@@ -35,7 +35,6 @@ use crate::{
 };
 use chrono::{NaiveTime, Timelike};
 use heapless::String;
-use qrcodegen_no_heap::{QrCode, QrCodeEcc, Version};
 
 pub const PAGES: [&str; 7] = [
     "Time",
@@ -83,36 +82,11 @@ impl NetworkView {
         m.small(1, 17, self.broker.as_bytes(), WHITE);
         m.small(1, 25, b"> PUSH SETUP", ACCENT);
     }
-    pub(crate) fn draw(&self, m: &mut Matrix, qr: bool) {
+    pub(crate) fn draw(&self, m: &mut Matrix) {
         if self.name.is_empty() {
             m.small(2, 6, b"WIFI SETUP", WHITE);
             m.small(2, 17, self.status.as_bytes(), ACCENT);
             return;
-        }
-        if qr {
-            const V: Version = Version::new(1);
-            let mut work = [0; V.buffer_len()];
-            let mut data = [0; V.buffer_len()];
-            if let Ok(code) = QrCode::encode_text(
-                "http://10.0.0.1",
-                &mut work,
-                &mut data,
-                QrCodeEcc::Low,
-                V,
-                V,
-                None,
-                false,
-            ) {
-                m.rect(17, 1, 29, 29, WHITE);
-                for y in 0..21 {
-                    for x in 0..21 {
-                        if code.get_module(x, y) {
-                            m.0[y as usize + 5][x as usize + 21] = 0;
-                        }
-                    }
-                }
-                return;
-            }
         }
         m.small(1, 1, self.name.as_bytes(), WHITE);
         m.small(1, 9, self.pass.as_bytes(), ACCENT);
@@ -137,7 +111,7 @@ fn switch(value: &str) -> Option<bool> {
 
 impl Clock {
     pub fn wifi_setup(&self) -> bool {
-        matches!(self.screen, Screen::Connect(_)) && !self.ringing()
+        matches!(self.screen, Screen::Connect) && !self.ringing()
     }
     pub fn broker_status(&mut self, text: &'static str) {
         self.network.broker = text;
@@ -147,7 +121,7 @@ impl Clock {
     }
     pub fn end_setup(&mut self) {
         self.network = NetworkView::default();
-        if matches!(self.screen, Screen::Connect(_)) {
+        if matches!(self.screen, Screen::Connect) {
             self.screen = Screen::Settings;
         }
     }
@@ -223,7 +197,7 @@ impl Clock {
         }
         if matches!(
             self.screen,
-            Screen::Connect(_)
+            Screen::Connect
                 | Screen::AlarmTime(_)
                 | Screen::Confirm(..)
                 | Screen::Sounds(_)

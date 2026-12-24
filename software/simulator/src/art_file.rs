@@ -11,6 +11,12 @@ use embedded_storage::nor_flash::{self, ErrorType, NorFlash, NorFlashErrorKind, 
 pub struct ArtFile(File);
 
 impl ArtFile {
+    pub fn clear(&mut self) -> io::Result<()> {
+        self.0.set_len(0)?;
+        self.0.set_len(CAPACITY as u64)?;
+        self.0.sync_all()
+    }
+
     pub fn open(path: &Path) -> io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;

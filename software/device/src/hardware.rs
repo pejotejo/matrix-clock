@@ -11,7 +11,9 @@ use clock::{
 use clock_link::http::Storage;
 use core::cell::RefCell;
 use embedded_graphics_core::geometry::Point;
-use esp_bootloader_esp_idf::partitions::{PARTITION_TABLE_MAX_LEN, read_partition_table};
+use esp_bootloader_esp_idf::partitions::{
+    FlashStorage, PARTITION_TABLE_MAX_LEN, PartitionEntry, read_partition_table,
+};
 use esp_hal::{
     clock::CpuClock,
     delay::Delay,
@@ -46,6 +48,29 @@ fn draw(frame: &mut Frame, matrix: &Matrix, clock: &Clock) {
     }
 }
 
+// Run before loading any settings or starting Wi-Fi, including after a power cut.
+// The marker is erased last. A flash error restarts the board and retries the wipe.
+fn finish_reset(
+    flash: &mut FlashStorage<'_>,
+    config: PartitionEntry,
+    settings: PartitionEntry,
+    art: PartitionEntry,
+) {
+    let mut region = config.as_flash_region(flash).unwrap();
+    let Some(marker) = config::resume_reset(&mut region).unwrap() else {
+        return;
+    };
+    for partition in [settings, art] {
+        let mut region = partition.as_flash_region(flash).unwrap();
+        region.erase(0, region.capacity() as u32).unwrap();
+    }
+    config
+        .as_flash_region(flash)
+        .unwrap()
+        .erase(marker.start, marker.end)
+        .unwrap();
+}
+
 pub fn run() -> ! {
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     let delay = Delay::new();
@@ -64,10 +89,12 @@ pub fn run() -> ! {
             .expect("Use the clock USB migration first")
     };
     let partition = data("clock", 8192);
+    let config_partition = data("config", 8192);
+    let art = data("art", clock::art::CAPACITY as u32);
+    finish_reset(&mut flash, config_partition, partition, art);
     let mut region = partition.as_flash_region(&mut flash).unwrap();
     let mut journal = Journal::load(|at, bytes| region.read(at, bytes)).unwrap();
     let mut clock = Clock::boot(journal.saved.clone(), None);
-    let config_partition = data("config", 8192);
     let saved = config::Journal::open(
         &mut config_partition.as_flash_region(&mut flash).unwrap(),
         option_env!("CLOCK_CONFIG_KEY").unwrap_or(""),
@@ -78,7 +105,7 @@ pub fn run() -> ! {
         stats: Default::default(),
         flash,
         config: config_partition,
-        art: data("art", 4194304),
+        art,
         journal: credentials,
     };
     let _ = clock.load_art(&mut disk.art().unwrap());
@@ -200,7 +227,7 @@ pub fn run() -> ! {
             // push_with only exposes the contiguous space up to the ring end.
             while stream.push_with(|buf| speaker.fill(buf)) > 0 {}
         }
-        if ms >= refresh {
+        if ms >= refresh || clock.factory_reset_requested() {
             refresh = ms + 32;
             disk.stats.min_internal = disk
                 .stats
@@ -215,6 +242,13 @@ pub fn run() -> ! {
                 .wait()
                 .map_err(|e| e.0)
                 .unwrap();
+        }
+        if clock.factory_reset_requested() {
+            let _ = stream.stop();
+            let mut region = disk.config.as_flash_region(&mut disk.flash).unwrap();
+            config::request_reset(&mut region, disk.journal.as_ref()).unwrap();
+            finish_reset(&mut disk.flash, disk.config, partition, disk.art);
+            esp_hal::system::software_reset();
         }
         if ms >= last_save + 350 && clock.settings() != &journal.saved {
             last_save = ms;

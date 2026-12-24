@@ -30,10 +30,7 @@ impl Runtime {
         let mut art = ArtFile::open(&path.with_extension("art"))?;
         clock.load_art(&mut art).map_err(io::Error::other)?;
         let link = Connection::open(&mut clock)?;
-        clock.wifi_view(clock::home_assistant::NetworkView {
-            status: "USE ENV VARS".try_into().unwrap(),
-            ..Default::default()
-        });
+        clock.wifi_view(simulator_network());
         Ok(Self {
             clock,
             art,
@@ -47,7 +44,23 @@ impl Runtime {
 
     pub fn update(&mut self) -> io::Result<()> {
         let ms = self.boot.elapsed().as_millis() as u64;
-        let utc = self.link.poll(&mut self.clock, &mut self.art, ms);
+        let utc = if self.clock.factory_reset_requested() {
+            None
+        } else {
+            self.link.poll(&mut self.clock, &mut self.art, ms)
+        };
+        if self.clock.factory_reset_requested() {
+            self.link = Connection::default();
+            self.sync = None;
+            self.art.clear()?;
+            let defaults = Settings::default();
+            save(&defaults, &self.path)?;
+            self.saved = defaults;
+            self.clock = Clock::boot(self.saved.clone(), Some(Local::now().naive_local()));
+            self.clock.wifi_view(simulator_network());
+            self.boot = Instant::now();
+            return Ok(());
+        }
         if self.clock.manual_time() {
             self.sync = None;
         }
@@ -68,6 +81,13 @@ impl Runtime {
             self.saved.clone_from(self.clock.settings());
         }
         Ok(())
+    }
+}
+
+fn simulator_network() -> clock::home_assistant::NetworkView {
+    clock::home_assistant::NetworkView {
+        status: "USE ENV VARS".try_into().unwrap(),
+        ..Default::default()
     }
 }
 
@@ -110,6 +130,39 @@ mod tests {
         });
         let old: LegacySettings = serde_json::from_value(old).unwrap();
         assert!(Settings::from(old) == Settings::default());
+    }
+
+    #[test]
+    fn reset_clears_the_saved_clock_and_artwork_even_after_reopening() {
+        let path = std::env::temp_dir().join(format!("clock-reset-{}.json", std::process::id()));
+        let mut clock = Clock::boot(Settings::default(), None);
+        clock.control("alarm1_enabled", "ON");
+        let mut art = ArtFile::open(&path.with_extension("art")).unwrap();
+        clock.change_art(&mut art, "hide:0:1").unwrap();
+        save(clock.settings(), &path).unwrap();
+        let mut runtime = Runtime {
+            saved: clock.settings().clone(),
+            clock,
+            art,
+            path: path.clone(),
+            boot: Instant::now(),
+            sync: Some((1700000000, 0)),
+            link: Connection::default(),
+        };
+        assert!(runtime.clock.control("reset", "CONFIRM"));
+        runtime.update().unwrap();
+        assert!(runtime.sync.is_none());
+        assert_eq!(runtime.clock.page(), "Time");
+        assert_eq!(runtime.clock.art_revision(), 0);
+        drop(runtime);
+        let mut clock = Clock::boot(load(&path).unwrap(), None);
+        assert!(clock.settings() == &Settings::default());
+        clock
+            .load_art(&mut ArtFile::open(&path.with_extension("art")).unwrap())
+            .unwrap();
+        assert_eq!(clock.art_revision(), 0);
+        fs::remove_file(path.with_extension("art")).unwrap();
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

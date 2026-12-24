@@ -66,6 +66,7 @@ pub enum Input {
 }
 
 pub struct Clock {
+    reset_requested: bool,
     art: art::Library,
     settings: Settings,
     network: home_assistant::NetworkView,
@@ -93,6 +94,7 @@ impl Clock {
             settings.face = Face::Aurora;
         }
         let mut clock = Self {
+            reset_requested: false,
             art: art::Library::default(),
             music: music::Music::new(settings.volume),
             weather: weather::Weather::default(),
@@ -161,6 +163,11 @@ impl Clock {
             Screen::Blocks => self.blocks.tick(ms),
             _ => {}
         }
+    }
+
+    /// Latched until the host erases persistent data and boots a fresh clock.
+    pub fn factory_reset_requested(&self) -> bool {
+        self.reset_requested
     }
 
     pub fn settings(&self) -> &Settings {

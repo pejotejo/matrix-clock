@@ -72,7 +72,7 @@ const MAIN: &[Item] = &[
     ("button", "dismiss", "Dismiss"),
     ("button", "add", "Add disabled alarm"),
     ("time", "manual_time", "Set local time"),
-    ("button", "reset", "Request reset"),
+    ("button", "reset", "Request factory reset"),
     ("sensor", "pending", "Pending confirmation"),
     ("button", "confirm", "Confirm within 15 seconds"),
     // Empty retained discovery removes the old wireless update control.

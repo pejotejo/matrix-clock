@@ -1,6 +1,6 @@
 # Flash over USB
 
-Use an ESP32-S3 DevKitC-1 N16R8 with 16 MiB flash and 8 MiB octal PSRAM. Firmware installation requires USB. The web interface accepts artwork only.
+Use an ESP32-S3 DevKitC-1 N16R8 with 16 MiB flash and 8 MiB octal PSRAM. Firmware installation requires USB. The web interface accepts artwork only. The deployment script builds the device package directly. You can flash from a terminal without the simulator, a graphical session or desktop audio libraries.
 
 ## Prepare the computer
 
@@ -40,7 +40,9 @@ For a blank board or one you intend to repurpose, use
 
 **Back up the board before provisioning.** On an unknown layout, `provision` overwrites the application and clears the artwork and network regions. Normal `flash` refuses unknown layouts. On the [clock layout](device/partitions.csv), flashing preserves alarms, preferences, artwork and encrypted network settings. Use the same configuration key to keep Wi-Fi and Home Assistant connected.
 
-4. Wait for **Verified settings. Starting the clock.** Check the time, saved alarms, a ringtone preview and the display. Unplug USB before restoring the external ESP power connection. Follow [Wi-Fi setup](../README.md#connect-a-phone) for a new board.
+## After flashing
+
+Wait for **Verified settings. Starting the clock.** Check the time, saved alarms, a ringtone preview and the display. Unplug USB before restoring the external ESP power connection. Follow [Wi-Fi setup](WIFI.md#connect-the-clock) for a new board or a changed configuration key. For remote controls, forecasts and music, see [Home Assistant setup](home-assistant/README.md).
 
 ## Recovery
 

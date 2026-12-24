@@ -100,12 +100,6 @@ impl Music {
         }
     }
 
-    pub fn reset_demo(&mut self, volume: u8) {
-        if matches!(self.source, Source::Demo) {
-            *self = Self::new(volume);
-        }
-    }
-
     pub fn disconnect(&mut self, ms: u64) {
         self.pause(ms);
         self.source = Source::Offline;

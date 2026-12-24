@@ -773,7 +773,7 @@ fn empty_and_full_alarm_lists_remain_navigable() {
 }
 
 #[test]
-fn resetting_requires_confirmation_and_preserves_time() {
+fn factory_reset_requires_explicit_confirmation() {
     let now = time(1, 10, 30);
     let mut clock = Clock::boot(Settings::default(), Some(now));
     drive(
@@ -785,14 +785,12 @@ fn resetting_requires_confirmation_and_preserves_time() {
     );
     let prior = clock.settings().clone();
     assert!(prior != Settings::default());
-    assert_eq!(clock.label(), "Reset settings");
+    assert_eq!(clock.label(), "Factory reset");
     drive(&mut clock, &[PLUS, Back, ValuePress, ValuePress]);
     assert!(clock.settings() == &prior);
+    assert!(!clock.factory_reset_requested());
     drive(&mut clock, &[ValuePress, PLUS, ValuePress]);
-    assert_eq!(clock.label(), "Settings");
-    assert!(clock.settings() == &Settings::default());
-    assert_eq!(clock.wall_time, Some(now));
-    assert!(clock.audio().is_none());
+    assert!(clock.factory_reset_requested());
 }
 
 #[test]
@@ -874,7 +872,7 @@ fn ha_navigation_respects_local_edits_and_game_locks() {
 }
 
 #[test]
-fn setup_only_opens_locally_and_qr_fits_with_quiet_zone() {
+fn setup_only_opens_locally_and_keeps_credentials_visible() {
     let mut c = Clock::boot(Settings::default(), None);
     drive(&mut c, &[Previous, MINUS, MINUS, MINUS, ValuePress]);
     assert!(!c.wifi_setup());
@@ -883,16 +881,12 @@ fn setup_only_opens_locally_and_qr_fits_with_quiet_zone() {
     c.wifi_view(crate::home_assistant::NetworkView {
         name: "CLOCK-1234".try_into().unwrap(),
         pass: "012345678901".try_into().unwrap(),
-        status: "PUSH FOR QR".try_into().unwrap(),
+        status: "BACK TO CANCEL".try_into().unwrap(),
         ..Default::default()
     });
-    let _ = c.render();
-    c.input(ValuePress);
-    let matrix = c.render().0;
-    assert_eq!(matrix[5][21], 0);
-    assert_ne!(matrix[5][20], 0);
-    assert_ne!(matrix[1][17], 0);
-    assert_ne!(matrix[29][45], 0);
+    let details = c.render();
+    drive(&mut c, &[ValuePress, PLUS, MINUS]);
+    assert!(c.render() == details);
     c.input(Back);
     assert!(!c.wifi_setup());
 }

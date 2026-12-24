@@ -21,7 +21,7 @@ impl Clock {
             Screen::Snooze => "Snooze",
             Screen::Alarms => "Daily alarms",
             Screen::Alarm(_) => "Edit alarm",
-            Screen::Confirm(Action::Reset, _) => "Reset settings",
+            Screen::Confirm(Action::Reset, _) => "Factory reset",
             Screen::Confirm(Action::Delete, _) => "Delete alarm",
             Screen::AlarmTime(_) if self.cursor == self.settings.alarms.len() => "Add alarm",
             Screen::AlarmTime(_) => "Alarm time",
@@ -37,7 +37,7 @@ impl Clock {
             Screen::Volume => "Volume",
             Screen::Faces(face) => self.face_name(face),
             Screen::Network => "Network status",
-            Screen::Connect(_) => "Connect WiFi",
+            Screen::Connect => "Connect WiFi",
             Screen::SetTime(_) => "Set time",
         }
     }
@@ -49,11 +49,11 @@ impl Clock {
         match self.screen {
             Screen::Pages(_) => "Press to show or hide · Keep one page visible",
             Screen::Network => "Press to start setup · Back to cancel",
-            Screen::Connect(_) => "Press for QR · Back to stop setup",
+            Screen::Connect => "Back to stop setup",
             Screen::Time if self.wall_time.is_none() => "Settings → Set time",
             Screen::Time | Screen::Music => self.music.hint(self.ms),
             Screen::Weather => "Turn or press to change view",
-            Screen::Confirm(Action::Reset, _) => "Resets alarms and preferences · Back to cancel",
+            Screen::Confirm(Action::Reset, _) => "Erases alarms, Wi-Fi, Home Assistant and uploads",
             Screen::Confirm(Action::Delete, _) => {
                 "Turn to choose · Press to confirm · Back to cancel"
             }
@@ -99,6 +99,11 @@ impl Clock {
 
     fn draw_page(&self) -> Matrix {
         let mut m = Matrix::default();
+        if self.reset_requested {
+            m.small(16, 9, b"Erasing", ACCENT);
+            m.small(4, 18, b"Keep power on", WHITE);
+            return m;
+        }
         if self.ringing() {
             let pulse = if self.ms % 600 < 300 { ACCENT } else { WHITE };
             m.bell(2, pulse);
@@ -118,7 +123,7 @@ impl Clock {
         }
         match self.screen {
             Screen::Network => self.network.info(&mut m),
-            Screen::Connect(qr) => self.network.draw(&mut m, qr),
+            Screen::Connect => self.network.draw(&mut m),
             Screen::Time if self.ms < self.music.notice_until => self.music.draw(&mut m, self.ms),
             Screen::Time => self.draw_time(&mut m),
             Screen::Music => self.music.draw(&mut m, self.ms),
@@ -149,6 +154,9 @@ impl Clock {
                 );
             }
             Screen::Confirm(action, yes) => {
+                if action == Action::Reset {
+                    m.small(1, 26, b"WiFi Alarms Art", ACCENT);
+                }
                 list(
                     &mut m,
                     self.label().as_bytes(),
@@ -160,7 +168,7 @@ impl Clock {
                         } else {
                             let text: &[u8] = match action {
                                 Action::Delete => b"Delete alarm",
-                                Action::Reset => b"Reset all",
+                                Action::Reset => b"Erase all",
                             };
                             m.small(8, y, text, ACCENT);
                         }

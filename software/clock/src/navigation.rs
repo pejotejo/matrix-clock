@@ -1,4 +1,4 @@
-use crate::{Alarm, Clock, Face, Input, Settings, Sound, Turn, minute_id};
+use crate::{Alarm, Clock, Face, Input, Sound, Turn, minute_id};
 use chrono::Timelike;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub(crate) enum Screen {
     Faces(Face),
     SetTime(EditTime),
     Network,
-    Connect(bool),
+    Connect,
 }
 
 pub(crate) const PAGES: [Screen; 7] = [
@@ -46,7 +46,7 @@ pub(crate) const SETTINGS: [&str; 9] = [
     "Set time",
     "WiFi setup",
     "Pages",
-    "Reset settings",
+    "Factory reset",
 ];
 pub(crate) const GAMES: [&str; 2] = ["Snake", "Blocks"];
 
@@ -109,7 +109,7 @@ impl Screen {
             | Self::Pages(_)
             | Self::Volume
             | Self::Network
-            | Self::Connect(_)
+            | Self::Connect
             | Self::SetTime(_) => Self::Settings,
             page => page,
         }
@@ -150,6 +150,9 @@ impl Clock {
     }
 
     pub fn input(&mut self, input: Input) {
+        if self.reset_requested {
+            return;
+        }
         self.snooze_notice_until = 0;
         if self.ringing() {
             let snooze = match input {
@@ -235,8 +238,7 @@ impl Clock {
 
     fn turn(&mut self, turn: Turn) {
         match &mut self.screen {
-            Screen::Network => {}
-            Screen::Connect(qr) => *qr = !*qr,
+            Screen::Network | Screen::Connect => {}
             Screen::Time | Screen::Music => self.music.adjust(self.ms, turn),
             Screen::Weather => self.cursor = turn.step(self.cursor, crate::weather::PAGES),
             Screen::Confirm(_, yes) => *yes = !*yes,
@@ -280,16 +282,11 @@ impl Clock {
 
     pub(crate) fn select(&mut self) {
         match self.screen {
-            Screen::Network => self.screen = Screen::Connect(false),
-            Screen::Connect(_) | Screen::Weather => self.turn(Turn::Right),
+            Screen::Network => self.screen = Screen::Connect,
+            Screen::Connect => {}
+            Screen::Weather => self.turn(Turn::Right),
             Screen::Confirm(_, false) => self.back(),
-            Screen::Confirm(Action::Reset, true) => {
-                self.settings = Settings::default();
-                self.normalize_art_selection();
-                self.music.reset_demo(self.settings.volume);
-                self.cursor = 0;
-                self.screen = Screen::Settings;
-            }
+            Screen::Confirm(Action::Reset, true) => self.reset_requested = true,
             Screen::Confirm(Action::Delete, true) => {
                 self.settings.delete_alarm(self.cursor);
                 self.cursor = self

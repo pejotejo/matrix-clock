@@ -1,8 +1,8 @@
-# Home Assistant
+# Home Assistant setup
 
 The clock and Home Assistant (HA) connect to the same MQTT broker. Discovery adds the clock controls. One [automation](clock.yaml) sends time, forecasts and player information back to each clock. You can use the controls without that automation.
 
-Use HA 2026.5 or later for [MQTT time controls](https://www.home-assistant.io/integrations/time.mqtt/). Open **Settings → WiFi setup** on the clock and note the 12-character ID. Enter it in lowercase without colons. The simulator uses `simulator` by default.
+Use HA 2026.5 or later for [MQTT time controls](https://www.home-assistant.io/integrations/time.mqtt/). Open **Settings → WiFi setup** on the clock and note the 12-character ID. Enter it in lowercase without colons. For desktop testing, see the [simulator network settings](../simulator/README.md#optional-network-features).
 
 ## 1. Choose a setup
 
@@ -10,9 +10,11 @@ Use HA 2026.5 or later for [MQTT time controls](https://www.home-assistant.io/in
 
 **Starting fresh on a local or remote computer?** The [Compose example](compose.yaml) runs [Home Assistant Container](https://www.home-assistant.io/installation/linux/) and Mosquitto with persistent data. It supports one clock on a trusted private network. MQTT on port 1883 carries passwords and commands in plain text. Limit access to the clock's network. Never forward the port to the internet. For a server outside the LAN, use private routing between networks or an existing TLS broker.
 
-On the server, install Docker with Compose, clone the repository and run the following from the repository root. Replace the example address with the **server's LAN IPv4 address** and the ID with the clock's. Reserve this address in DHCP so it stays stable.
+On the server, install Docker with Compose and Git. From an existing checkout, skip the first two commands and start at the repository root. Replace the example address with the **server's LAN IPv4 address** and the ID with the clock's. Reserve this address in DHCP so it stays stable.
 
 ```sh
+git clone https://github.com/pejotejo/alarm-clock.git
+cd alarm-clock
 cd software/home-assistant
 printf 'MQTT_BIND_IP=192.168.1.20\nCLOCK_ID=001122aabbcc\n' > .env
 docker compose run --rm mqtt mosquitto_passwd -c /mosquitto/credentials/users clock
@@ -33,8 +35,8 @@ Open [Home Assistant](http://127.0.0.1:8123) on your computer. Create the owner 
 ## 2. Connect both clients
 
 1. In HA open **Settings → Devices & services → Add integration → MQTT**. Choose an existing broker. Leave discovery enabled with prefix `homeassistant`.
-2. Follow [Wi-Fi setup](../../README.md#connect-a-phone) on the clock. Enable **Connect Home Assistant**. The clock administrator password is separate from both MQTT passwords.
-3. For the supplied Compose setup use the values below. With your own broker use its corresponding addresses, ports and credentials.
+2. Open **Settings → WiFi setup** on the clock. Press the wheel to start the setup network. Follow [Wi-Fi setup](../WIFI.md#connect-the-clock) from any device with Wi-Fi and a browser. On the form, enable **Connect Home Assistant**. The artwork administrator password is separate from both MQTT passwords.
+3. Enter the broker details below for the supplied Compose setup. On the clock, turn off **Verify broker with TLS** for this local example and check that the port changes to 1883. With your own broker use its addresses, credentials and TLS settings. Choose **Save and connect**. The clock needs the broker host, without an HTTP prefix or the Home Assistant web port.
 
 | Field | HA integration | Clock setup |
 | --- | --- | --- |
@@ -46,7 +48,7 @@ Open [Home Assistant](http://127.0.0.1:8123) on your computer. Create the owner 
 
 For encrypted MQTT use a broker supporting TLS 1.3, a hostname matching its certificate, P-256 certificates and the clock's **Verify broker with TLS** option. Supply the CA in DER format, up to 2 KiB. Port 8883 is typical. If needed, convert a PEM certificate with `openssl x509 -in ca.pem -outform DER -out ca.der`. The ESP needs an initial internet time sync to verify certificates.
 
-4. Reopen **WiFi setup** once to check for **MQTT ONLINE**. Find **Matrix clock** under the MQTT integration. Test **Brightness** in HA and check the display.
+After **WiFi saved**, reopen **WiFi setup** once to check for **MQTT ONLINE**. Find **Matrix clock** under the MQTT integration. Test **Brightness** in HA and check the display.
 
 ## 3. Send time, weather and music
 
@@ -77,7 +79,13 @@ Reload **Automations** under **Developer tools → YAML**. Skip copying and relo
 - **Page** opens a page directly. **Show …** switches control inclusion in the side-button cycle. One page must stay visible. **Current view** reports the active subpage. **Weather view**, **Animation**, **Game** and **Settings view** select a destination. Selecting a game highlights it. Start it locally. Games, edits and ringing alarms can block navigation.
 - **Clock face**, **Brightness**, **Volume**, **Contrast**, **Snooze minutes**, **Set local time** and **Mute artwork** mirror the [physical controls](../../README.md#pages). Automatic time sync supersedes manual time. The device configuration link opens the [artwork library](../clock/ARTWORK.md) from a browser that can reach the clock.
 - **Add disabled alarm** fills the first free slot at 07:00. Set time, tone and enabled state, or open its editor on the clock. Slots stay stable when another alarm is removed. **Next alarm**, **Ringing** and **Snoozing** report status. **Snooze** and **Dismiss** apply to the current occurrence.
-- **Request deletion** and **Request reset** require **Confirm within 15 seconds**. Check **Pending confirmation** first. An intervening settings change cancels the request. Reset restores default preferences and alarms and clears snoozes. Wi-Fi, MQTT, the admin password, current time and uploaded artwork stay intact. The clock stays connected to Home Assistant.
+- **Request deletion** removes one alarm after confirmation. **Request factory reset** erases the entire clock. Both require **Confirm within 15 seconds**. Check **Pending confirmation** first. Changing settings before confirming cancels the request.
+
+## Disconnect or reset
+
+To stop MQTT while keeping alarms and artwork, [repeat Wi-Fi setup](../WIFI.md#change-credentials-or-disconnect) with **Connect Home Assistant** unchecked.
+
+**Factory reset disconnects the clock from Home Assistant and Wi-Fi.** It also deletes alarms, preferences, administrator credentials and uploads. The device may remain listed as unavailable in Home Assistant. The broker and automation keep their settings. To reconnect, repeat [step 2](#2-connect-both-clients) with the same clock ID. See [factory reset](../WIFI.md#factory-reset) for details.
 
 ## Troubleshooting
 

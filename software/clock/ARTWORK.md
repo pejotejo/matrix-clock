@@ -1,8 +1,8 @@
 # Clock artwork
 
-Open **Settings → WiFi setup** once to read the clock address. Visit `http://CLOCK_IP/art` from the same network or open the clock configuration link in Home Assistant. Enter the admin password set during Wi-Fi setup. Keep access on a trusted network. The management page uses plain HTTP, so the password and uploaded files travel unencrypted. **Lock** clears the page session.
+Open **Settings → WiFi setup** once to read the clock address. Visit `http://CLOCK_IP/art` from the same network or open the clock configuration link in Home Assistant. Enter the admin password set during [Wi-Fi setup](../WIFI.md). Keep access on a trusted network. The management page uses plain HTTP, so the password and uploaded files travel unencrypted. **Lock** clears the page session.
 
-For the simulator, set `CLOCK_HTTP_PORT` and `CLOCK_ADMIN_PASSWORD` before launch. Open `/art` on the simulator's loopback address and configured port. The simulator stores the library in `~/.alarm-clock/simulator.art`. Only one running simulator can write to this file.
+For desktop testing, enable the [simulator artwork server](../simulator/README.md#optional-network-features).
 
 ## Add an animation or face
 
@@ -12,7 +12,7 @@ For the simulator, set `CLOCK_HTTP_PORT` and `CLOCK_ADMIN_PASSWORD` before launc
 4. Choose **Preview**. The browser converts images on your device to one 16-color palette. It shows a sample time and indicators. The panel applies its own contrast and brightness.
 5. Choose **Save pack** to keep an offline copy or **Upload** to install. **Import a saved pack** transfers a saved `.art` file from the simulator to the clock or between clocks. A matching name and type replaces the existing upload, ignoring case.
 
-**Play** opens an animation. **Apply** saves a face and opens Time. New artwork appears in the corresponding wheel and Home Assistant selector. Built-ins can be hidden and restored. Keep at least one built-in of each type visible. Deleting a selected upload switches to a built-in fallback. Resetting clock preferences keeps the library.
+**Play** opens an animation. **Apply** saves a face and opens Time. New artwork appears in the corresponding wheel and Home Assistant selector. Built-ins can be hidden and restored. Keep at least one built-in of each type visible. Deleting a selected upload switches to a built-in fallback. **[Factory reset](../WIFI.md#factory-reset) deletes all uploads and makes all built-ins visible again.** Keep a copy of each pack you want to restore.
 
 ### Example
 
