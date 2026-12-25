@@ -20,6 +20,7 @@ pub(crate) enum Screen {
     Brightness,
     Contrast,
     Volume,
+    AlarmVolume,
     Snooze,
     Faces(Face),
     SetTime(EditTime),
@@ -37,8 +38,9 @@ pub(crate) const PAGES: [Screen; 7] = [
     Screen::Settings,
 ];
 
-pub(crate) const SETTINGS: [&str; 9] = [
+pub(crate) const SETTINGS: [&str; 10] = [
     "Volume",
+    "Alarm volume",
     "Brightness",
     "Contrast",
     "Clock face",
@@ -115,6 +117,7 @@ impl Screen {
             | Self::Snooze
             | Self::Pages(_)
             | Self::Volume
+            | Self::AlarmVolume
             | Self::Network
             | Self::Connect
             | Self::SetTime(_) => Self::Settings,
@@ -285,7 +288,7 @@ impl Clock {
             Screen::Sounds(sound) => {
                 let next = Sound::ALL[turn.step(*sound as usize, Sound::ALL.len())];
                 *sound = next;
-                self.preview(next, next.duration_ms());
+                self.preview(next, next.duration_ms(), self.settings.volume.alarm);
             }
             Screen::Animations => {
                 self.scene = self.art.turn_scene(self.scene, turn);
@@ -301,9 +304,15 @@ impl Clock {
                 self.settings.contrast_offset = turn.level(self.settings.contrast()) as i8 - 5
             }
             Screen::Brightness => self.settings.brightness = turn.level(self.settings.brightness),
-            Screen::Volume => {
-                self.settings.volume = turn.level(self.settings.volume);
-                self.preview(Sound::Classic, 220);
+            Screen::Volume | Screen::AlarmVolume => {
+                let level = if self.screen == Screen::AlarmVolume {
+                    &mut self.settings.volume.alarm
+                } else {
+                    &mut self.settings.volume.artwork
+                };
+                *level = turn.level(*level);
+                let volume = *level;
+                self.preview(Sound::Classic, 220, volume);
             }
             Screen::Faces(face) => {
                 *face = self.art.turn_face(*face, turn);
@@ -345,7 +354,7 @@ impl Clock {
                     AlarmRow::Sound => {
                         let sound = alarm.sound;
                         self.screen = Screen::Sounds(sound);
-                        self.preview(sound, sound.duration_ms());
+                        self.preview(sound, sound.duration_ms(), self.settings.volume.alarm);
                     }
                 }
             }
@@ -400,20 +409,25 @@ impl Clock {
             Screen::Settings => {
                 self.screen = match self.cursor {
                     0 => Screen::Volume,
-                    1 => Screen::Brightness,
-                    2 => Screen::Contrast,
-                    3 => Screen::Faces(self.settings.face),
-                    4 => Screen::Snooze,
-                    6 => Screen::Network,
-                    7 => Screen::Pages(0),
-                    8 => Screen::Confirm(Action::Reset, false),
+                    1 => Screen::AlarmVolume,
+                    2 => Screen::Brightness,
+                    3 => Screen::Contrast,
+                    4 => Screen::Faces(self.settings.face),
+                    5 => Screen::Snooze,
+                    7 => Screen::Network,
+                    8 => Screen::Pages(0),
+                    9 => Screen::Confirm(Action::Reset, false),
                     _ => {
                         let now = self.wall_time.unwrap_or_default();
                         Screen::SetTime(EditTime::new(now.hour() as u8, now.minute() as u8))
                     }
                 };
             }
-            Screen::Brightness | Screen::Contrast | Screen::Volume | Screen::Snooze => self.back(),
+            Screen::Brightness
+            | Screen::Contrast
+            | Screen::Volume
+            | Screen::AlarmVolume
+            | Screen::Snooze => self.back(),
             Screen::Faces(face) => {
                 self.settings.face = face;
             }

@@ -72,7 +72,7 @@ mod tests {
         let previous = Input::ValueTurn(Turn::Left);
         for level in 1..=10 {
             let mut clock = Clock::boot(Settings::default(), None);
-            for key in [Input::Previous, next, next, Input::ValuePress] {
+            for key in [Input::Previous, next, next, next, Input::ValuePress] {
                 clock.input(key);
             }
             for _ in 1..10 {

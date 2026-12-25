@@ -24,7 +24,7 @@ Games take over the side buttons during play. Alarms take priority on every page
 | **Animations** | 18 built-in scenes and [soundtracks](software/clock/assets/scenes/README.md), plus uploaded artwork. Turning the wheel changes the scene. Returning to the page reopens the last scene. Pressing it mutes or unmutes artwork, including clock faces. Alarms stay audible. |
 | **Music** | Track, artist, playback and volume for a Home Assistant media player. The wheel controls play, pause and volume here and on Time. Audio stays on the selected speaker. A local demo is available without MQTT. |
 | **Games** | Snake and Blocks. The wheel steers Snake or moves blocks. Buttons 1 and 3 rotate blocks and have no effect in Snake. Pressing the wheel pauses, resumes or restarts a finished game. Back returns to the game list. |
-| **Settings** | Volume, brightness, contrast, clock face, snooze duration, manual time, Wi-Fi, page visibility and factory reset. |
+| **Settings** | Separate artwork and alarm volumes, brightness, contrast, clock face, snooze duration, manual time, Wi-Fi, page visibility and factory reset. |
 
 ### Alarms and time
 
@@ -37,7 +37,8 @@ The clock remembers settings, alarms and artwork across power cuts. It has no ba
 ### Display and settings
 
 - **Clock face** offers full-screen previews of Classic, Split, Orbit, Sunset, Aurora, Lagoon, Neon, Hamburg, Prism, Minimal and uploaded faces. A red check marks the saved face. Minimal shows only hours and minutes. Prism’s inner ring shows minutes, the middle ring shows hours and the outer ring shows seconds.
-- **Brightness, contrast and volume** range from 1 to 10. Contrast defaults to 7. Level 5 preserves the artwork’s colors and lower levels reveal shadow detail. Alarm volume is independent of the remote player.
+- **Volume** controls animations and clock faces. **Alarm vol** controls all alarms, including snoozes and ringtone previews. Both range from 1 to 10 and default to 4. The remote music player has its own volume.
+- **Brightness and contrast** range from 1 to 10. Contrast defaults to 7. Level 5 preserves the artwork’s colors and lower levels reveal shadow detail.
 - **Pages** controls which pages the side buttons visit. At least one stays visible. When Settings is hidden, Back from a top-level page still opens it. Home Assistant can open hidden pages.
 - **Factory reset** erases all user data on the clock, including alarms, preferences, Wi-Fi, Home Assistant credentials, the administrator password and uploaded artwork and audio. It restarts offline with three disabled alarms at 07:00, 08:00 and 09:00. Built-in artwork and the clock’s setup code remain.
 

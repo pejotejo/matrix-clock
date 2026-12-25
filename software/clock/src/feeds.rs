@@ -79,7 +79,7 @@ mod tests {
         assert!(clock.audio().is_none());
         clock.input(ValuePress);
         assert_eq!(clock.take_media_command().as_deref(), Some("1|pause"));
-        let alarm_volume = clock.settings().volume;
+        let alarm_volume = clock.settings().volume.alarm;
         clock.input(ValueTurn(Right));
         assert_eq!(clock.take_media_command().as_deref(), Some("1|volume|80"));
         for _ in 0..3 {
@@ -92,7 +92,7 @@ mod tests {
         assert!(clock.take_media_command().is_none());
         clock.tick(None, 200);
         assert_eq!(clock.take_media_command().as_deref(), Some("1|volume|90"));
-        assert_eq!(clock.settings().volume, alarm_volume);
+        assert_eq!(clock.settings().volume.alarm, alarm_volume);
         clock.input(ValuePress);
         assert!(clock.feed("player", "0|paused|16389|25|Title 1|Artist 1"));
         assert!(clock.take_media_command().is_none());

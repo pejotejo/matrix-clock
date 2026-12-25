@@ -22,7 +22,8 @@ pub struct Settings {
     #[serde(with = "alarm_list")]
     pub(crate) alarms: Alarms,
     pub(crate) brightness: u8,
-    pub(crate) volume: u8,
+    #[serde(with = "volume_record")]
+    pub(crate) volume: Volumes,
     pub(crate) dismissed_minute: Option<i64>,
     pub(crate) face: Face,
     // The old postcard boolean occupies exactly one byte. Preserve its low
@@ -34,6 +35,60 @@ pub struct Settings {
     // Zero is the compact 1..=len order used by all previous flash records.
     #[serde(default)]
     pub(crate) alarm_mask: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Volumes {
+    pub artwork: u8,
+    pub alarm: u8,
+}
+
+impl Volumes {
+    fn shared(level: u8) -> Self {
+        Self {
+            artwork: level,
+            alarm: level,
+        }
+    }
+}
+
+// A full journal record has no spare bytes. Keep artwork in the low nibble
+// and use the previously empty high nibble for the alarm level.
+mod volume_record {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(levels: &Volumes, s: S) -> Result<S::Ok, S::Error> {
+        if s.is_human_readable() {
+            levels.serialize(s)
+        } else {
+            s.serialize_u8(levels.artwork | (levels.alarm << 4))
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Volumes, D::Error> {
+        if d.is_human_readable() {
+            #[derive(Deserialize)]
+            #[serde(untagged)]
+            enum Value {
+                Shared(u8),
+                Separate(Volumes),
+            }
+            return Ok(match Value::deserialize(d)? {
+                Value::Shared(level) => Volumes::shared(level),
+                Value::Separate(levels) => levels,
+            });
+        }
+        let byte = u8::deserialize(d)?;
+        Ok(if byte >> 4 == 0 {
+            Volumes::shared(byte)
+        } else {
+            Volumes {
+                artwork: byte & 15,
+                alarm: byte >> 4,
+            }
+        })
+    }
 }
 
 // Keep simulator JSON readable and the flash record the same size. In postcard
@@ -108,7 +163,7 @@ impl Default for Settings {
                 })
                 .collect(),
             brightness: 6,
-            volume: 4,
+            volume: Volumes::shared(4),
             dismissed_minute: None,
             face: Face::Classic,
             flags: 0,
@@ -207,7 +262,8 @@ impl Settings {
                         .is_none_or(|ts| chrono::DateTime::from_timestamp(ts, 0).is_some())
             })
             && (1..=10).contains(&self.brightness)
-            && (1..=10).contains(&self.volume)
+            && (1..=10).contains(&self.volume.artwork)
+            && (1..=10).contains(&self.volume.alarm)
             && (-4..=5).contains(&self.contrast_offset)
             && (-8..=21).contains(&self.snooze_offset)
             && self.dismissed_minute.is_none_or(|m| {
@@ -264,7 +320,7 @@ impl From<LegacySettings> for Settings {
                 })
                 .collect(),
             brightness: old.brightness,
-            volume: old.volume,
+            volume: Volumes::shared(old.volume),
             dismissed_minute: old.dismissed_minute,
             face: old.face,
             flags: u8::from(old.animations_muted),

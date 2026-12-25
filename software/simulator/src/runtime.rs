@@ -133,6 +133,18 @@ mod tests {
     }
 
     #[test]
+    fn simulator_migrates_a_shared_volume_and_saves_independent_levels() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old["volume"] = serde_json::json!(8);
+        let mut clock = Clock::boot(serde_json::from_value(old).unwrap(), None);
+        assert!(clock.control("volume", "2"));
+        let json = serde_json::to_vec(clock.settings()).unwrap();
+        let clock = Clock::boot(serde_json::from_slice(&json).unwrap(), None);
+        let state = clock::home_assistant::State::from(&clock);
+        assert_eq!((state.volume, state.alarm_volume), (2, 8));
+    }
+
+    #[test]
     fn reset_clears_the_saved_clock_and_artwork_even_after_reopening() {
         let path = std::env::temp_dir().join(format!("clock-reset-{}.json", std::process::id()));
         let mut clock = Clock::boot(Settings::default(), None);

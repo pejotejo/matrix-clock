@@ -39,6 +39,7 @@ impl Clock {
             Screen::Brightness => "Brightness",
             Screen::Contrast => "Contrast",
             Screen::Volume => "Volume",
+            Screen::AlarmVolume => "Alarm volume",
             Screen::Faces(face) => self.face_name(face),
             Screen::Network => "Network status",
             Screen::Connect => "Connect WiFi",
@@ -85,9 +86,11 @@ impl Clock {
             Screen::Animations => "Turn to switch · Press to mute",
             Screen::Snake => self.snake.hint(),
             Screen::Blocks => self.blocks.hint(),
-            Screen::Brightness | Screen::Contrast | Screen::Volume | Screen::Snooze => {
-                "Turn to adjust · Press to finish"
-            }
+            Screen::Brightness
+            | Screen::Contrast
+            | Screen::Volume
+            | Screen::AlarmVolume
+            | Screen::Snooze => "Turn to adjust · Press to finish",
             Screen::Faces(_) => "Turn to preview · Press to apply · Back to settings",
             _ => "Scroll to browse · Press to select",
         }
@@ -305,12 +308,14 @@ impl Clock {
                             m.small(5, y, SETTINGS[i].as_bytes(), ACCENT);
                             return;
                         }
-                        m.small(8, y, SETTINGS[i].as_bytes(), MUTED);
+                        let label = if i == 1 { "Alarm vol" } else { SETTINGS[i] };
+                        m.small(8, y, label.as_bytes(), MUTED);
                         match i {
-                            0 => level_number(m, y, self.settings.volume),
-                            1 => level_number(m, y, self.settings.brightness),
-                            2 => level_number(m, y, self.settings.contrast()),
-                            4 => level_number(m, y, self.settings.snooze_minutes()),
+                            0 => level_number(m, y, self.settings.volume.artwork),
+                            1 => level_number(m, y, self.settings.volume.alarm),
+                            2 => level_number(m, y, self.settings.brightness),
+                            3 => level_number(m, y, self.settings.contrast()),
+                            5 => level_number(m, y, self.settings.snooze_minutes()),
                             _ => m.small(56, y, b">", WHITE),
                         }
                     },
@@ -333,11 +338,12 @@ impl Clock {
                     }
                 }
             }
-            Screen::Brightness | Screen::Contrast | Screen::Volume => {
+            Screen::Brightness | Screen::Contrast | Screen::Volume | Screen::AlarmVolume => {
                 let level = match self.screen {
                     Screen::Brightness => self.settings.brightness,
                     Screen::Contrast => self.settings.contrast(),
-                    _ => self.settings.volume,
+                    Screen::AlarmVolume => self.settings.volume.alarm,
+                    _ => self.settings.volume.artwork,
                 };
                 m.small(2, 3, self.label().as_bytes(), WHITE);
                 level_number(&mut m, 3, level);
@@ -410,7 +416,7 @@ fn enabled(m: &mut Matrix, y: usize, on: bool) {
 
 fn level_number(m: &mut Matrix, y: usize, level: u8) {
     let tens = if level >= 10 { b'0' + level / 10 } else { b' ' };
-    m.small(52, y, &[tens, b'0' + level % 10], WHITE);
+    m.small(54, y, &[tens, b'0' + level % 10], WHITE);
 }
 
 fn checked(m: &mut Matrix, x: usize, y: usize) {

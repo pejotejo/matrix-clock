@@ -126,7 +126,10 @@ mod tests {
             assert_eq!(a.sound, Sound::Classic);
         }
         assert!(expected.next().is_none());
-        assert_eq!((state.brightness, state.volume), (7, 3));
+        assert_eq!(
+            (state.brightness, state.volume, state.alarm_volume),
+            (7, 3, 3)
+        );
         assert_eq!(state.face, Face::Classic);
         assert!(!state.animations_muted);
         assert_eq!(state.contrast, 5);
@@ -153,6 +156,25 @@ mod tests {
             let (_, saved) = decode(&record).unwrap();
             assert_eq!(State::from(&Clock::boot(saved, None)).face, expected);
         }
+    }
+
+    #[test]
+    fn shared_volume_migrates_once_then_both_levels_survive_reboot() {
+        use clock::{Clock, home_assistant::State};
+
+        let mut record = encode(1, &Settings::default());
+        // Three five-byte alarms plus the count and brightness precede volume.
+        record[8 + 1 + 3 * 5 + 1] = 7;
+        let crc = crc32fast::hash(&record[..CRC]);
+        record[CRC..].copy_from_slice(&crc.to_le_bytes());
+        let mut clock = Clock::boot(decode(&record).unwrap().1, None);
+        let state = State::from(&clock);
+        assert_eq!((state.volume, state.alarm_volume), (7, 7));
+        assert!(clock.control("volume", "1"));
+        assert!(clock.control("alarm_volume", "10"));
+        let saved = encode(2, clock.settings());
+        let state = State::from(&Clock::boot(decode(&saved).unwrap().1, None));
+        assert_eq!((state.volume, state.alarm_volume), (1, 10));
     }
 
     #[test]

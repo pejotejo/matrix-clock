@@ -10,6 +10,7 @@ pub struct State {
     pub contrast: u8,
     pub brightness: u8,
     pub volume: u8,
+    pub alarm_volume: u8,
     pub animations_muted: bool,
 }
 
@@ -22,7 +23,8 @@ impl From<&Clock> for State {
             alarms: clock.settings.alarms.clone(),
             contrast: clock.settings.contrast(),
             brightness: clock.settings.brightness,
-            volume: clock.settings.volume,
+            volume: clock.settings.volume.artwork,
+            alarm_volume: clock.settings.volume.alarm,
             animations_muted: clock.settings.muted(),
         }
     }
@@ -57,6 +59,7 @@ pub const PAGE_SWITCHES: [&str; 7] = [
 pub const WEATHER: [&str; 4] = ["Today", "Hourly", "Next days", "Sun and moon"];
 pub const SETTINGS_PAGES: &[&str] = &[
     "Volume",
+    "Alarm volume",
     "Brightness",
     "Contrast",
     "Clock face",
@@ -212,7 +215,8 @@ impl Clock {
         let level = || value.parse::<u8>().ok().filter(|v| (1..=10).contains(v));
         match key {
             "brightness" => self.settings.brightness = level()?,
-            "volume" => self.settings.volume = level()?,
+            "volume" => self.settings.volume.artwork = level()?,
+            "alarm_volume" => self.settings.volume.alarm = level()?,
             "contrast" => self.settings.contrast_offset = level()? as i8 - 5,
             "snooze" => {
                 self.settings.snooze_offset =
@@ -258,7 +262,7 @@ impl Clock {
                         minute: m,
                         editing_minutes: true,
                     }),
-                    5,
+                    6,
                 );
                 self.select();
             }

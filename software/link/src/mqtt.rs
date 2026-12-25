@@ -331,10 +331,14 @@ mod tests {
         if let Ok(file) = std::env::var("CLOCK_TEST_DISCOVERY") {
             std::fs::write(file, &dump).unwrap();
         }
-        assert_eq!(configs, 47);
+        assert_eq!(configs, 48);
+        assert!(dump.contains("alarm_volume/config"));
+        s.message(&mut clock, "matrix_clock/test/set/alarm_volume", "9", 2);
         assert!(dump.contains("alarm1_puzzle/config"));
         s.message(&mut clock, "matrix_clock/test/set/alarm1_puzzle", "ON", 2);
         let state: serde_json::Value = serde_json::from_str(&discovery::state(&clock, "")).unwrap();
+        assert_eq!(state["alarm_volume"], 9);
+        assert_eq!(state["volume"], 4);
         assert_eq!(state["alarm1_puzzle"], "ON");
         assert_eq!(state["alarm2_puzzle"], "OFF");
         for retain in [true, false] {

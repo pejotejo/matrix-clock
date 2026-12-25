@@ -135,7 +135,7 @@ fn game_pauses_on_exit_and_alarm_interrupts_blocks() {
 fn settings_are_bounded_and_only_volume_previews_sound() {
     let now = time(1, 0, 0);
     let mut clock = Clock::boot(Settings::default(), Some(now));
-    drive(&mut clock, &[Previous, PLUS, ValuePress]);
+    drive(&mut clock, &[Previous, PLUS, PLUS, ValuePress]);
     for _ in 0..15 {
         clock.input(ValueTurn(Left));
     }
@@ -149,7 +149,7 @@ fn settings_are_bounded_and_only_volume_previews_sound() {
     }
     assert_eq!(clock.brightness_duty(), 255);
     assert!(clock.audio().is_none());
-    drive(&mut clock, &[Back, MINUS, ValuePress]);
+    drive(&mut clock, &[Back, MINUS, MINUS, ValuePress]);
     for _ in 0..15 {
         clock.input(ValueTurn(Right));
     }
@@ -159,10 +159,38 @@ fn settings_are_bounded_and_only_volume_previews_sound() {
 }
 
 #[test]
+fn alarm_level_controls_previews_and_snoozes_independently_of_artwork() {
+    let mut clock = Clock::boot(Settings::default(), Some(time(1, 6, 59)));
+    assert!(clock.control("alarm1_enabled", "ON"));
+    drive(&mut clock, &[Previous, PLUS, ValuePress, PLUS, PLUS]);
+    assert_eq!(clock.label(), "Alarm volume");
+    assert_eq!(clock.audio().unwrap().volume, 6);
+    drive(&mut clock, &[Back, MINUS, ValuePress, MINUS]);
+    assert_eq!(clock.audio().unwrap().volume, 3);
+    drive(
+        &mut clock,
+        &[Next, Next, ValuePress, PLUS, PLUS, ValuePress],
+    );
+    assert_eq!(clock.audio().unwrap().volume, 6);
+    clock.input(PLUS);
+    assert_eq!(clock.audio().unwrap().volume, 6);
+    drive(&mut clock, &[Next, Next]);
+    assert_eq!(clock.audio().unwrap().volume, 3);
+
+    let mut clock = Clock::boot(clock.settings().clone(), Some(time(1, 7, 0)));
+    assert!(clock.ringing());
+    assert_eq!(clock.audio().unwrap().volume, 6);
+    clock.input(Back);
+    clock.tick(None, 9 * 60_000);
+    assert!(clock.ringing());
+    assert_eq!(clock.audio().unwrap().volume, 6);
+}
+
+#[test]
 fn contrast_changes_midtones_live_without_changing_brightness_or_volume() {
     let mut clock = Clock::boot(Settings::default(), None);
     let initial = State::from(&clock);
-    drive(&mut clock, &[Previous, PLUS, PLUS, ValuePress]);
+    drive(&mut clock, &[Previous, PLUS, PLUS, PLUS, ValuePress]);
     assert_eq!(clock.label(), "Contrast");
     assert_eq!(initial.contrast, 7);
     drive(&mut clock, &[MINUS, MINUS]);
@@ -353,7 +381,7 @@ fn full_clips_preview_once_and_stop_on_page_change() {
 fn face_preview_shows_real_time_and_only_marks_the_saved_face() {
     let now = time(1, 8, 24);
     let mut clock = Clock::boot(neutral_settings(), Some(now));
-    drive(&mut clock, &[Previous, PLUS, PLUS, PLUS, ValuePress]);
+    drive(&mut clock, &[Previous, PLUS, PLUS, PLUS, PLUS, ValuePress]);
     for face in Face::ALL {
         assert_eq!(clock.label(), face.name());
         let mut bare = super::matrix::Matrix::default();
@@ -376,7 +404,7 @@ fn face_preview_shows_real_time_and_only_marks_the_saved_face() {
 fn music_shares_controls_and_position_across_both_pages() {
     let now = time(20, 12, 0);
     let mut clock = Clock::boot(Settings::default(), Some(now));
-    let volume = clock.settings.volume;
+    let volume = clock.settings.volume.artwork;
     let initial = clock.render();
     drive(&mut clock, &[PLUS, ValuePress]);
     assert!(clock.render() != initial);
@@ -403,7 +431,7 @@ fn music_shares_controls_and_position_across_both_pages() {
     let playing = clock.audio().unwrap();
     assert_eq!((playing.offset_ms, playing.volume), (2300, 10));
     assert_eq!(playing.started, resumed.started);
-    assert_eq!(clock.settings.volume, volume);
+    assert_eq!(clock.settings.volume.artwork, volume);
     clock.input(ValuePress);
     assert!(clock.audio().is_none());
 }
@@ -421,7 +449,7 @@ fn animations_and_ringing_alarms_pause_music() {
     clock.tick(None, 60_000);
     let alarm = clock.audio().unwrap();
     assert!(matches!(alarm.track, Track::Ringtone(_)));
-    assert_eq!(alarm.volume, clock.settings.volume);
+    assert_eq!(alarm.volume, clock.settings.volume.alarm);
     clock.input(ValuePress);
     assert!(clock.audio().is_none());
 }
@@ -432,12 +460,14 @@ fn faces_survive_a_reboot() {
     let mut clock = Clock::boot(Settings::default(), now);
     drive(
         &mut clock,
-        &[Previous, PLUS, PLUS, PLUS, ValuePress, PLUS, Back, Back],
+        &[
+            Previous, PLUS, PLUS, PLUS, PLUS, ValuePress, PLUS, Back, Back,
+        ],
     );
     assert_eq!(clock.settings.face, Face::Classic);
     let mut seen = std::vec::Vec::new();
     for face in Face::ALL {
-        drive(&mut clock, &[Previous, PLUS, PLUS, PLUS, ValuePress]);
+        drive(&mut clock, &[Previous, PLUS, PLUS, PLUS, PLUS, ValuePress]);
         if face != Face::Classic {
             clock.input(PLUS);
         }
@@ -830,6 +860,8 @@ fn ha_slots_survive_gaps_and_remote_settings_are_validated() {
     for (key, value) in [
         ("brightness", "0"),
         ("volume", "11"),
+        ("alarm_volume", "0"),
+        ("alarm_volume", "11"),
         ("snooze", "31"),
         ("alarm3_time", "24:00"),
         ("alarm9_enabled", "ON"),

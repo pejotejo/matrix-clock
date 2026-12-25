@@ -103,7 +103,7 @@ impl Clock {
         let mut clock = Self {
             reset_requested: false,
             art: art::Library::default(),
-            music: music::Music::new(settings.volume),
+            music: music::Music::new(settings.volume.artwork),
             weather: weather::Weather::default(),
             settings,
             wall_time: now,
@@ -168,7 +168,7 @@ impl Clock {
             self.playback = Some(Playback {
                 track: Track::Ringtone(self.settings.alarms[slot].sound),
                 offset_ms: 0,
-                volume: self.settings.volume,
+                volume: self.settings.volume.alarm,
                 started: ms,
                 duration: None,
             });
@@ -224,11 +224,11 @@ impl Clock {
             .position(|a| a.enabled && a.hour == now.hour() as u8 && a.minute == now.minute() as u8)
     }
 
-    fn preview(&mut self, sound: Sound, duration: u64) {
+    fn preview(&mut self, sound: Sound, duration: u64, volume: u8) {
         self.playback = Some(Playback {
             track: Track::Ringtone(sound),
             offset_ms: 0,
-            volume: self.settings.volume,
+            volume,
             started: self.ms,
             duration: Some(duration),
         });
@@ -261,7 +261,7 @@ impl Clock {
         let elapsed = self.ms - self.scene_started;
         let mut play = Playback {
             track,
-            volume: self.settings.volume,
+            volume: self.settings.volume.artwork,
             started: self.scene_started,
             offset_ms: elapsed,
             duration: None,
