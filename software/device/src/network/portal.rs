@@ -17,7 +17,7 @@ use esp_radio::wifi::{
 
 const IP: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 
-pub async fn serve(controller: &mut WifiController<'static>, board: &Shared) -> Option<Vec<u8>> {
+pub async fn serve(controller: &mut WifiController<'_>, board: &Shared) -> Option<Vec<u8>> {
     let name = format!("CLOCK-{}", board.borrow().id[8..].to_ascii_uppercase());
     let code = crate::config::setup_code(option_env!("CLOCK_CONFIG_KEY")?, &board.borrow().id)?;
     let pass = format!("{code:012}");

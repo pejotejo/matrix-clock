@@ -91,7 +91,7 @@ fn upload(clock: &mut Clock, flash: &mut Flash, data: &[u8]) -> IoResult {
     for chunk in data.chunks(263) {
         upload.push(flash, chunk)?;
     }
-    upload.finish(flash, clock)
+    upload.finish(flash, clock).map(|_| ())
 }
 
 #[test]
@@ -99,8 +99,10 @@ fn animation_can_be_selected_locally_and_remotely_and_reads_only_changed_frames(
     let mut flash = Flash::default();
     let mut clock = Clock::boot(Settings::default(), None);
     upload(&mut clock, &mut flash, &pack(false, "Kites")).unwrap();
-    clock.control("page", "Animations");
-    clock.input(Input::ValueTurn(Turn::Left));
+    assert_eq!(clock.page(), "Animations");
+    assert_eq!(clock.label(), "Kites");
+    clock.input(Input::Next);
+    clock.input(Input::Previous);
     assert_eq!(clock.label(), "Kites");
     assert!(clock.audio().is_some());
     clock.refresh_art(&mut flash).unwrap();
@@ -116,7 +118,9 @@ fn animation_can_be_selected_locally_and_remotely_and_reads_only_changed_frames(
     clock.input(Input::ValueTurn(Turn::Right));
     assert_eq!(clock.label(), "Starship");
     assert!(clock.control("animation", "Kites"));
+    clock.input(Input::Back);
     clock.change_art(&mut flash, "delete:1:32").unwrap();
+    assert!(clock.control("page", "Animations"));
     assert_eq!(clock.label(), "Starship");
     assert!(!clock.control("animation", "Kites"));
 }
@@ -127,8 +131,9 @@ fn saved_face_survives_replacement_and_reboot_but_never_selects_a_reused_slot() 
     let mut clock = Clock::boot(Settings::default(), Some(NaiveDateTime::default()));
     let data = pack(true, "Water");
     upload(&mut clock, &mut flash, &data).unwrap();
+    assert_eq!(clock.page(), "Time");
+    assert_eq!(clock.face_name(clock.settings.face), "Water");
     assert!(clock.control("settings", "Clock face"));
-    clock.input(Input::ValueTurn(Turn::Left));
     assert_eq!(clock.label(), "Water");
     clock.input(Input::ValuePress);
     let saved = clock.settings().clone();
@@ -259,6 +264,7 @@ fn full_alarm_journal_still_fits_a_saved_uploaded_face() {
     }
     for alarm in &mut settings.alarms {
         alarm.enabled = true;
+        alarm.puzzle = true;
         alarm.snoozed_until = Some(epoch);
     }
     assert!(settings.valid());
@@ -271,8 +277,9 @@ fn full_alarm_journal_still_fits_a_saved_uploaded_face() {
 fn web_actions_preserve_drafts_and_accept_only_visible_items() {
     let mut flash = Flash::default();
     let mut clock = Clock::boot(Settings::default(), None);
-    upload(&mut clock, &mut flash, &pack(true, "Dusk")).unwrap();
     clock.control("settings", "Set time");
+    upload(&mut clock, &mut flash, &pack(true, "Dusk")).unwrap();
+    assert_eq!(clock.settings.face, Face::Classic);
     assert!(clock.change_art(&mut flash, "select:1:32").is_err());
     assert_eq!(clock.label(), "Set time");
     clock.input(Input::Back);

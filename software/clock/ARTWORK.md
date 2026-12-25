@@ -12,7 +12,9 @@ For desktop testing, enable the [simulator artwork server](../simulator/README.m
 4. Choose **Preview**. The browser converts images on your device to one 16-color palette. It shows a sample time and indicators. The panel applies its own contrast and brightness.
 5. Choose **Save pack** to keep an offline copy or **Upload** to install. **Import a saved pack** transfers a saved `.art` file from the simulator to the clock or between clocks. A matching name and type replaces the existing upload, ignoring case.
 
-**Play** opens an animation. **Apply** saves a face and opens Time. New artwork appears in the corresponding wheel and Home Assistant selector. Built-ins can be hidden and restored. Keep at least one built-in of each type visible. Deleting a selected upload switches to a built-in fallback. **[Factory reset](../WIFI.md#factory-reset) deletes all uploads and makes all built-ins visible again.** Keep a copy of each pack you want to restore.
+A successful upload or import starts the animation immediately or saves the face and opens **Time**. An active game or an unfinished edit can block this switch. The library then confirms the upload and offers **Play** or **Apply** for later. Ringing alarms take priority and interrupt uploads.
+
+**Play** opens an animation. Leaving Animations and returning brings back the same scene until the next restart. **Apply** saves a face and opens Time. New artwork appears in the corresponding wheel and Home Assistant selector. Built-ins can be hidden and restored. Keep at least one built-in of each type visible. Deleting a selected upload switches to a built-in fallback. **[Factory reset](../WIFI.md#factory-reset) deletes all uploads and makes all built-ins visible again.** Keep a copy of each pack you want to restore.
 
 ### Example
 

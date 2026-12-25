@@ -12,11 +12,14 @@ pub struct Alarm {
     pub minute: u8,
     pub enabled: bool,
     pub sound: Sound,
+    #[serde(default)]
+    pub puzzle: bool,
     pub(crate) snoozed_until: Option<i64>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(with = "alarm_list")]
     pub(crate) alarms: Alarms,
     pub(crate) brightness: u8,
     pub(crate) volume: u8,
@@ -31,6 +34,48 @@ pub struct Settings {
     // Zero is the compact 1..=len order used by all previous flash records.
     #[serde(default)]
     pub(crate) alarm_mask: u8,
+}
+
+// Keep simulator JSON readable and the flash record the same size. In postcard
+// the enabled byte was 0 or 1. Bit 1 now carries the puzzle switch.
+mod alarm_list {
+    use super::*;
+    use serde::{Deserializer, Serializer, de::Error};
+
+    type Record = (u8, u8, u8, Sound, Option<i64>);
+
+    pub fn serialize<S: Serializer>(alarms: &Alarms, serializer: S) -> Result<S::Ok, S::Error> {
+        if serializer.is_human_readable() {
+            return alarms.serialize(serializer);
+        }
+        serializer.collect_seq(alarms.iter().map(|a| {
+            let flags = u8::from(a.enabled) | (u8::from(a.puzzle) << 1);
+            (a.hour, a.minute, flags, a.sound, a.snoozed_until)
+        }))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Alarms, D::Error> {
+        if d.is_human_readable() {
+            return Alarms::deserialize(d);
+        }
+        let records = Vec::<Record, MAX_ALARMS>::deserialize(d)?;
+        records
+            .into_iter()
+            .map(|(hour, minute, flags, sound, snoozed_until)| {
+                if flags > 3 {
+                    return Err(D::Error::custom("invalid alarm flags"));
+                }
+                Ok(Alarm {
+                    hour,
+                    minute,
+                    enabled: flags & 1 != 0,
+                    puzzle: flags & 2 != 0,
+                    sound,
+                    snoozed_until,
+                })
+            })
+            .collect()
+    }
 }
 
 fn read_flags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
@@ -214,6 +259,7 @@ impl From<LegacySettings> for Settings {
                     minute: a.minute,
                     enabled: a.enabled,
                     sound: old.sounds[i],
+                    puzzle: false,
                     snoozed_until: old.snoozed_until[i],
                 })
                 .collect(),

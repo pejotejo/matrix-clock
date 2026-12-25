@@ -21,6 +21,10 @@ use esp_hal::{
     flash::Flash,
     gpio::{Input, InputConfig, Pin, Pull},
     i2s::master::{Channels, DataFormat, I2s, TdmConfig},
+    pcnt::{
+        Unit,
+        channel::{CtrlMode, EdgeMode},
+    },
     time::{Instant, Rate},
 };
 use esp_hub75::{
@@ -133,8 +137,31 @@ pub fn run() -> ! {
     let clk = Input::new(p.GPIO42, input);
     let dt = Input::new(p.GPIO41, input);
     let switches = || keys.each_ref().map(Input::is_low);
-    let encoder = || u8::from(clk.is_high()) << 1 | u8::from(dt.is_high());
-    let mut controls = Controls::new(encoder(), switches());
+    // Clockwise is CLK falling while DT is high, then DT falling with CLK low.
+    // Count both edges of each contact so a full click always gives four counts.
+    let encoder = Unit::new(p.PCNT0_UNIT0);
+    encoder.set_filter(Some(800)).unwrap();
+    let a = clk.peripheral_input();
+    let b = dt.peripheral_input();
+    encoder
+        .channel0
+        .set_edge_signal(a.clone())
+        .set_ctrl_signal(b.clone());
+    encoder
+        .channel0
+        .set_ctrl_mode(CtrlMode::Reverse, CtrlMode::Keep);
+    encoder
+        .channel0
+        .set_input_mode(EdgeMode::Increment, EdgeMode::Decrement);
+    encoder.channel1.set_edge_signal(b).set_ctrl_signal(a);
+    encoder
+        .channel1
+        .set_ctrl_mode(CtrlMode::Reverse, CtrlMode::Keep);
+    encoder
+        .channel1
+        .set_input_mode(EdgeMode::Decrement, EdgeMode::Increment);
+    encoder.clear();
+    let mut controls = Controls::new(encoder.counter.get(), switches());
 
     let pins = Hub75Pins16 {
         red1: p.GPIO4.degrade(),
@@ -196,7 +223,9 @@ pub fn run() -> ! {
         if let Some(last) = last_loop.replace(ms) {
             disk.stats.max_gap = disk.stats.max_gap.max(ms - last);
         }
-        controls.poll(encoder(), switches(), ms, |event| clock.input(event));
+        controls.poll(encoder.counter.get(), switches(), ms, |event| {
+            clock.input(event)
+        });
         if clock.manual_time() {
             utc_anchor = None;
         }

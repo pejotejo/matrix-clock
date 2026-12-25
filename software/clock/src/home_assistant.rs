@@ -135,7 +135,7 @@ impl Clock {
     pub fn destination(&self) -> &str {
         match self.screen {
             Screen::Weather => WEATHER[self.cursor],
-            Screen::Animations => self.scene_name(self.cursor),
+            Screen::Animations => self.scene_name(self.scene),
             Screen::Games => GAMES[self.cursor],
             Screen::Settings => SETTINGS[self.cursor],
             Screen::Time | Screen::Music => self.page(),
@@ -186,7 +186,7 @@ impl Clock {
     pub fn control(&mut self, key: &str, value: &str) -> bool {
         if self.ringing() {
             match (key, value) {
-                ("dismiss", "PRESS") => self.input(Input::ValuePress),
+                ("dismiss", "PRESS") if self.puzzle().is_none() => self.input(Input::ValuePress),
                 ("snooze_now", "PRESS") => self.input(Input::Back),
                 _ => return false,
             }
@@ -232,17 +232,13 @@ impl Clock {
             }
             "page" => {
                 let page = crate::navigation::PAGES[PAGES.iter().position(|&p| p == value)?];
-                let index = if page == Screen::Animations {
-                    self.scene_options().next()?.0
-                } else {
-                    0
-                };
-                self.navigate(page, index)
+                self.navigate(page, 0)
             }
             "weather" => self.navigate(Screen::Weather, WEATHER.iter().position(|&v| v == value)?),
             "animation" => {
                 let index = self.scene_options().find(|(_, v)| *v == value)?.0;
-                self.navigate(Screen::Animations, index)
+                self.scene = index;
+                self.navigate(Screen::Animations, 0)
             }
             "game" => self.navigate(Screen::Games, GAMES.iter().position(|&v| v == value)?),
             "settings" => {
@@ -302,6 +298,7 @@ impl Clock {
                             a.snoozed_until = None;
                         }
                     }
+                    "puzzle" => a.puzzle = switch(value)?,
                     "tone" => a.sound = Sound::ALL.into_iter().find(|s| s.name() == value)?,
                     "open" if value == "PRESS" => {
                         self.navigate(Screen::Alarm(AlarmRow::Time), index)

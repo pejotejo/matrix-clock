@@ -73,7 +73,12 @@ fn animation_page_displays_each_scene_directly_and_starts_it_at_zero() {
     assert_eq!(clock.label(), "Starship");
     drive(&mut clock, &[MINUS, Next]);
     assert_eq!(clock.label(), "Music · Demo");
-    clock.input(Next);
+    clock.input(Previous);
+    assert_eq!(clock.label(), "Eyes");
+    clock.input(Back);
+    assert!(clock.control("page", "Animations"));
+    assert_eq!(clock.label(), "Eyes");
+    drive(&mut clock, &[Next, Next]);
     assert_eq!(clock.label(), "Games");
 }
 
@@ -935,4 +940,64 @@ fn page_visibility_wraps_and_settings_remain_reachable() {
     assert!(c.control("page", "Alarms"));
     c.input(Previous);
     assert_eq!(c.page(), "Time");
+}
+
+#[test]
+fn puzzle_alarm_requires_all_three_local_confirmations_and_survives_snooze() {
+    let mut clock = Clock::boot(Settings::default(), Some(time(1, 6, 59)));
+    drive(
+        &mut clock,
+        &[
+            Next, ValuePress, PLUS, ValuePress, PLUS, PLUS, ValuePress, Back,
+        ],
+    );
+    assert!(clock.slot(0).unwrap().puzzle);
+    assert!(!clock.slot(1).unwrap().puzzle);
+    let mut clock = Clock::boot(clock.settings().clone(), Some(time(1, 7, 0)));
+    assert_eq!(clock.label(), "Unlock the safe");
+    drive(&mut clock, &[ValuePress, ValuePress]);
+    assert!(!clock.control("dismiss", "PRESS"));
+    assert!(!clock.control("alarm1_puzzle", "OFF"));
+    assert!(clock.ringing());
+    clock.input(Next);
+    assert!(!clock.ringing());
+    assert!(clock.snoozing());
+    clock.tick(None, 540_000);
+    assert!(clock.ringing());
+
+    for (i, turn) in [PLUS, MINUS, PLUS].into_iter().enumerate() {
+        assert!(!clock.puzzle().unwrap().aligned());
+        let before = clock.render();
+        for _ in 0..11 {
+            clock.input(turn);
+            if clock.puzzle().unwrap().aligned() {
+                break;
+            }
+        }
+        assert!(clock.puzzle().unwrap().aligned());
+        assert!(clock.render() != before);
+        assert!(!clock.control("dismiss", "PRESS"));
+        assert!(matches!(clock.audio().unwrap().track, Track::Ringtone(_)));
+        clock.input(ValuePress);
+        assert_eq!(clock.ringing(), i != 2);
+    }
+    assert!(clock.audio().is_none());
+    assert!(clock.slot(0).unwrap().enabled);
+    assert!(!clock.snoozing());
+    clock.tick(None, 540_100);
+    assert!(!clock.ringing());
+}
+
+#[test]
+fn alarm_puzzles_stay_with_their_slots_and_default_to_off() {
+    let mut clock = Clock::boot(Settings::default(), Some(time(1, 6, 59)));
+    assert!(clock.control("alarm2_puzzle", "ON"));
+    assert!(clock.control("alarm1_delete", "CONFIRM"));
+    assert!(clock.control("add", "PRESS"));
+    assert!(!clock.slot(0).unwrap().puzzle);
+    assert!(clock.slot(1).unwrap().puzzle);
+    assert!(clock.control("alarm1_enabled", "ON"));
+    clock.tick(None, 60_000);
+    assert!(clock.control("dismiss", "PRESS"));
+    assert!(!clock.ringing());
 }

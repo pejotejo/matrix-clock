@@ -11,7 +11,11 @@ use crate::{
 impl Clock {
     pub fn label(&self) -> &str {
         if self.ringing() {
-            return "Wake up";
+            return if self.puzzle().is_some() {
+                "Unlock the safe"
+            } else {
+                "Wake up"
+            };
         }
         match self.screen {
             Screen::Time if self.wall_time.is_none() => "Time not set",
@@ -26,7 +30,7 @@ impl Clock {
             Screen::AlarmTime(_) if self.cursor == self.settings.alarms.len() => "Add alarm",
             Screen::AlarmTime(_) => "Alarm time",
             Screen::Sounds(sound) => sound.name(),
-            Screen::Animations => self.scene_name(self.cursor),
+            Screen::Animations => self.scene_name(self.scene),
             Screen::Games => "Games",
             Screen::Snake => "Snake",
             Screen::Blocks => "Blocks",
@@ -44,7 +48,11 @@ impl Clock {
 
     pub fn hint(&self) -> &'static str {
         if self.ringing() {
-            return "Buttons 1–3 snooze · Press the wheel to dismiss";
+            return if self.puzzle().is_some() {
+                "Turn to twelve · Press to lock each dial · Buttons 1–3 snooze"
+            } else {
+                "Buttons 1–3 snooze · Press the wheel to dismiss"
+            };
         }
         match self.screen {
             Screen::Pages(_) => "Press to show or hide · Keep one page visible",
@@ -71,6 +79,7 @@ impl Clock {
                 }
             }
             Screen::Alarm(AlarmRow::Enabled) => "Press to turn on or off · Back for alarms",
+            Screen::Alarm(AlarmRow::Puzzle) => "Press to require three dials for dismissal",
             Screen::Sounds(_) => "Turn to listen · Press to save · Back to cancel",
             Screen::Animations if self.settings.muted() => "Turn to switch · Press to unmute",
             Screen::Animations => "Turn to switch · Press to mute",
@@ -88,7 +97,7 @@ impl Clock {
     pub fn uses_panel_palette(&self) -> bool {
         !self.ringing()
             && self.screen == Screen::Animations
-            && SCENES.get(self.cursor).is_some_and(|s| s.native_palette)
+            && SCENES.get(self.scene).is_some_and(|s| s.native_palette)
     }
 
     pub fn render(&self) -> Matrix {
@@ -102,6 +111,11 @@ impl Clock {
         if self.reset_requested {
             m.small(16, 9, b"Erasing", ACCENT);
             m.small(4, 18, b"Keep power on", WHITE);
+            return m;
+        }
+        if let Some(puzzle) = self.puzzle() {
+            let now = self.wall_time.unwrap();
+            puzzle.draw(&mut m, &digits(now.hour() as u8, now.minute() as u8));
             return m;
         }
         if self.ringing() {
@@ -149,6 +163,11 @@ impl Clock {
                         };
                         m.small(8, y, &[b'1' + i as u8], WHITE);
                         m.small(17, y, &digits(alarm.hour, alarm.minute), MUTED);
+                        if alarm.puzzle {
+                            m.rect(41, y, 3, 2, ACCENT);
+                            m.0[y + 1][42] = 0;
+                            m.rect(40, y + 2, 5, 3, ACCENT);
+                        }
                         enabled(m, y, alarm.enabled);
                     },
                 );
@@ -197,6 +216,10 @@ impl Clock {
                             m.small(8, y, b"Tone", MUTED);
                             m.small(32, y, alarm.sound.name().as_bytes(), ACCENT);
                         }
+                        3 => {
+                            m.small(8, y, b"Puzzle", MUTED);
+                            enabled(m, y, alarm.puzzle);
+                        }
                         _ => m.small(8, y, b"Delete alarm", ACCENT),
                     },
                 );
@@ -232,7 +255,7 @@ impl Clock {
             }
             Screen::Animations => {
                 self.art
-                    .draw_scene(&mut m, self.cursor, self.ms - self.scene_started);
+                    .draw_scene(&mut m, self.scene, self.ms - self.scene_started);
                 if self.ms < self.speaker_icon_until {
                     m.rect(50, 0, 14, 10, 0);
                     m.glyph(51, 1, [1, 3, 31, 31, 31, 3, 1], 1, WHITE);

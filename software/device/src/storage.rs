@@ -156,6 +156,25 @@ mod tests {
     }
 
     #[test]
+    fn saved_alarm_flags_are_compatible_and_independent() {
+        let mut base = encode(5, &Settings::default());
+        // The enabled byte of the first alarm follows count, hour and minute.
+        base[11] = 1;
+        let crc = crc32fast::hash(&base[..CRC]);
+        base[CRC..].copy_from_slice(&crc.to_le_bytes());
+        let mut clock = clock::Clock::boot(decode(&base).unwrap().1, None);
+        assert!(clock.slot(0).unwrap().enabled);
+        assert!(!clock.slot(0).unwrap().puzzle);
+        assert!(clock.control("alarm1_puzzle", "ON"));
+        assert!(clock.control("alarm2_puzzle", "ON"));
+        let saved = encode(6, clock.settings());
+        let restored = clock::Clock::boot(decode(&saved).unwrap().1, None);
+        assert!(restored.slot(0).unwrap().puzzle && restored.slot(0).unwrap().enabled);
+        assert!(restored.slot(1).unwrap().puzzle && !restored.slot(1).unwrap().enabled);
+        assert!(!restored.slot(2).unwrap().puzzle);
+    }
+
+    #[test]
     fn full_alarm_list_with_pending_snoozes_round_trips() {
         use chrono::NaiveDate;
         use clock::{

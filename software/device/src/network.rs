@@ -34,27 +34,34 @@ use esp_radio::wifi::{
 };
 
 pub struct Network {
-    task: Option<Pin<Box<dyn Future<Output = ()>>>>,
+    task: Pin<Box<dyn Future<Output = ()>>>,
 }
 impl Network {
     pub fn new(
-        wifi: WIFI<'static>,
+        mut wifi: WIFI<'static>,
         timer: TIMG0<'static>,
         board: Shared,
         config: Option<Credentials>,
     ) -> Self {
         esp_rtos::start(TimerGroup::new(timer).timer0);
-        let task = WifiController::new(wifi, Default::default())
-            .ok()
-            .map(|controller| {
-                Box::pin(run(controller, board, config)) as Pin<Box<dyn Future<Output = ()>>>
-            });
+        let task = Box::pin(async move {
+            loop {
+                match WifiController::new(wifi.reborrow(), Default::default()) {
+                    Ok(controller) => return run(controller, board, config).await,
+                    Err(_) => {
+                        status(&board, "WIFI RETRY");
+                        Timer::after_secs(4).await;
+                    }
+                }
+            }
+        });
         Self { task }
     }
     pub fn poll(&mut self) {
-        if let Some(task) = &mut self.task {
-            let _ = task.as_mut().poll(&mut Context::from_waker(Waker::noop()));
-        }
+        let _ = self
+            .task
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()));
     }
 }
 
@@ -71,11 +78,7 @@ async fn wait_setup(board: &Shared, active: bool) {
         Timer::after_millis(100).await;
     }
 }
-async fn run(
-    mut controller: WifiController<'static>,
-    board: Shared,
-    mut saved: Option<Credentials>,
-) {
+async fn run(mut controller: WifiController<'_>, board: Shared, mut saved: Option<Credentials>) {
     loop {
         if let Some(config) = &saved {
             if !config.broker.host.is_empty() {
@@ -93,7 +96,9 @@ async fn run(
             wait_setup(&board, true).await;
         }
         if !board.borrow().clock.wifi_setup() {
-            Timer::after_secs(2).await;
+            status(&board, "WIFI RETRY");
+            let _ = with_timeout(Duration::from_secs(2), controller.disconnect_async()).await;
+            select(wait_setup(&board, true), Timer::after_secs(4)).await;
             continue;
         }
         let candidate = select(
@@ -108,13 +113,10 @@ async fn run(
             status(&board, "TESTING WIFI");
             let trial = select(
                 wait_setup(&board, false),
-                with_timeout(
-                    Duration::from_secs(25),
-                    station(&mut controller, &board, &config, true),
-                ),
+                station(&mut controller, &board, &config, true),
             )
             .await;
-            let good = matches!(trial, Either::Second(Ok(true)));
+            let good = matches!(trial, Either::Second(true));
             let _ = with_timeout(Duration::from_secs(2), controller.disconnect_async()).await;
             let stored = good && persist(&board, &form);
             if stored {
@@ -150,7 +152,7 @@ fn persist(board: &Shared, form: &[u8]) -> bool {
 }
 
 async fn station(
-    controller: &mut WifiController<'static>,
+    controller: &mut WifiController<'_>,
     board: &Shared,
     cfg: &Credentials,
     trial: bool,
@@ -176,14 +178,23 @@ async fn station(
     );
     let mut network = pin!(runner.run());
     let mut association = pin!(async {
-        loop {
-            if !trial {
-                status(board, "CONNECTING");
+        if !trial {
+            status(board, "CONNECTING");
+        }
+        // An association event or DHCP lease can fail to arrive. Bound a single
+        // attempt, never the number of retries with the saved credentials.
+        let join = async {
+            while controller.connect_async().await.is_err() {
+                Timer::after_secs(4).await;
             }
-            if controller.connect_async().await.is_ok() {
-                let _ = controller.wait_for_disconnect_async().await;
-            }
-            Timer::after_secs(4).await;
+            stack.wait_config_up().await;
+        };
+        if with_timeout(Duration::from_secs(25), join).await.is_ok() {
+            let _ = select(
+                controller.wait_for_disconnect_async(),
+                stack.wait_config_down(),
+            )
+            .await;
         }
     });
     let mut sync = pin!(async {
@@ -214,7 +225,10 @@ async fn station(
     });
     let mut previous_ip = None;
     poll_fn(|cx| {
-        let _ = association.as_mut().poll(cx);
+        if association.as_mut().poll(cx).is_ready() {
+            // Drop old sockets and start with a fresh DHCP client on the next attempt.
+            return Poll::Ready(false);
+        }
         let _ = network.as_mut().poll(cx);
         if trial {
             if stack.is_config_up() {

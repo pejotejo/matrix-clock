@@ -145,6 +145,9 @@ mod tests {
                 .unwrap();
         }
         assert!(reply.unwrap().header.starts_with("HTTP/1.1 200"));
+        assert_eq!(clock.label(), "Kites");
+        clock.refresh_art(&mut flash).unwrap();
+        assert_eq!(clock.render().0[0][..2], [0xff0000, 0x00ff00]);
         drop(flash);
 
         let mut restored = Clock::boot(Settings::default(), None);

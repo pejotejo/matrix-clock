@@ -18,6 +18,7 @@ mod music;
 mod navigation;
 mod night;
 mod pages;
+mod safe;
 mod settings;
 mod snake;
 mod sounds;
@@ -65,6 +66,11 @@ pub enum Input {
     ValuePress,
 }
 
+struct ActiveAlarm {
+    index: usize,
+    puzzle: Option<safe::Safe>,
+}
+
 pub struct Clock {
     reset_requested: bool,
     art: art::Library,
@@ -76,10 +82,11 @@ pub struct Clock {
     playback: Option<Playback>,
     music: music::Music,
     weather: weather::Weather,
-    active_alarm: Option<usize>,
+    active_alarm: Option<ActiveAlarm>,
     screen: Screen,
     // Preserve the selected row while exploring a submenu.
     cursor: usize,
+    scene: usize,
     scene_started: u64,
     speaker_icon_until: u64,
     snooze_notice_until: u64,
@@ -107,6 +114,7 @@ impl Clock {
             active_alarm: None,
             screen: Screen::Time,
             cursor: 0,
+            scene: 0,
             scene_started: 0,
             speaker_icon_until: 0,
             snooze_notice_until: 0,
@@ -149,7 +157,14 @@ impl Clock {
                 self.back();
             }
             self.music.pause(ms);
-            self.active_alarm = Some(slot);
+            self.active_alarm = Some(ActiveAlarm {
+                index: slot,
+                puzzle: self.settings.alarms[slot].puzzle.then(|| {
+                    safe::Safe::new(
+                        minute_id(now) as u32 ^ (ms as u32).rotate_left(13) ^ slot as u32,
+                    )
+                }),
+            });
             self.playback = Some(Playback {
                 track: Track::Ringtone(self.settings.alarms[slot].sound),
                 offset_ms: 0,
@@ -180,6 +195,10 @@ impl Clock {
 
     pub fn ringing(&self) -> bool {
         self.active_alarm.is_some()
+    }
+
+    fn puzzle(&self) -> Option<&safe::Safe> {
+        self.active_alarm.as_ref()?.puzzle.as_ref()
     }
 
     fn due_alarm(&mut self, now: NaiveDateTime) -> Option<usize> {
@@ -233,7 +252,7 @@ impl Clock {
             return None;
         }
         let track = match self.screen {
-            Screen::Animations => self.art.scene_sound(self.cursor)?,
+            Screen::Animations => self.art.scene_sound(self.scene)?,
             Screen::Time if self.wall_time.is_some() && !self.music.remote_playing(self.ms) => {
                 self.art.face_sound(self.settings.face)?
             }

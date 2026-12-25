@@ -329,9 +329,14 @@ mod tests {
             }
         }
         if let Ok(file) = std::env::var("CLOCK_TEST_DISCOVERY") {
-            std::fs::write(file, dump).unwrap();
+            std::fs::write(file, &dump).unwrap();
         }
-        assert_eq!(configs, 44);
+        assert_eq!(configs, 47);
+        assert!(dump.contains("alarm1_puzzle/config"));
+        s.message(&mut clock, "matrix_clock/test/set/alarm1_puzzle", "ON", 2);
+        let state: serde_json::Value = serde_json::from_str(&discovery::state(&clock, "")).unwrap();
+        assert_eq!(state["alarm1_puzzle"], "ON");
+        assert_eq!(state["alarm2_puzzle"], "OFF");
         for retain in [true, false] {
             let change = publish("matrix_clock/test/set/brightness", "2", retain).unwrap();
             for byte in change {

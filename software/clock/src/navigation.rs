@@ -55,6 +55,7 @@ pub(crate) enum AlarmRow {
     Time,
     Enabled,
     Sound,
+    Puzzle,
     Delete,
 }
 
@@ -65,7 +66,13 @@ pub(crate) enum Action {
 }
 
 impl AlarmRow {
-    pub(crate) const ALL: [Self; 4] = [Self::Time, Self::Enabled, Self::Sound, Self::Delete];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Time,
+        Self::Enabled,
+        Self::Sound,
+        Self::Puzzle,
+        Self::Delete,
+    ];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -121,6 +128,16 @@ impl Clock {
         PAGES[self.settings.hidden_pages().trailing_ones() as usize]
     }
 
+    pub fn wheel_label(&self) -> &'static str {
+        if self.puzzle().is_some() {
+            "Lock"
+        } else if self.ringing() {
+            "Dismiss"
+        } else {
+            "Press"
+        }
+    }
+
     pub fn side_buttons(&self) -> Option<(&'static str, &'static str)> {
         if self.ringing() {
             return Some(("Snooze", "Snooze"));
@@ -134,6 +151,9 @@ impl Clock {
 
     // Desktop arrows follow the visible list direction. Up increases a number.
     pub fn browsing_list(&self) -> bool {
+        if self.ringing() {
+            return false;
+        }
         matches!(
             self.screen,
             Screen::Weather
@@ -154,13 +174,26 @@ impl Clock {
             return;
         }
         self.snooze_notice_until = 0;
-        if self.ringing() {
+        if let Some(active) = &mut self.active_alarm {
             let snooze = match input {
-                Input::ValueTurn(_) => return,
+                Input::ValueTurn(turn) => {
+                    if let Some(puzzle) = &mut active.puzzle {
+                        puzzle.turn(turn);
+                    }
+                    return;
+                }
                 Input::Previous | Input::Back | Input::Next => true,
-                Input::ValuePress => false,
+                Input::ValuePress => {
+                    if let Some(puzzle) = &mut active.puzzle
+                        && !puzzle.confirm()
+                    {
+                        return;
+                    }
+                    false
+                }
             };
-            let slot = self.active_alarm.take().unwrap();
+            let slot = active.index;
+            self.active_alarm = None;
             let now = self.wall_time.unwrap();
             self.settings.dismissed_minute = Some(minute_id(now));
             self.settings.alarms[slot].snoozed_until = snooze.then(|| {
@@ -194,7 +227,6 @@ impl Clock {
                 self.cursor = 0;
                 self.scene_started = self.ms;
                 if self.screen == Screen::Animations {
-                    self.cursor = self.art.first_scene();
                     self.music.pause(self.ms);
                 }
             }
@@ -230,7 +262,6 @@ impl Clock {
             screen => screen.root(),
         };
         if self.screen == Screen::Animations {
-            self.cursor = self.art.first_scene();
             self.scene_started = self.ms;
             self.music.pause(self.ms);
         }
@@ -257,7 +288,7 @@ impl Clock {
                 self.preview(next, next.duration_ms());
             }
             Screen::Animations => {
-                self.cursor = self.art.turn_scene(self.cursor, turn);
+                self.scene = self.art.turn_scene(self.scene, turn);
                 self.speaker_icon_until = 0;
                 self.scene_started = self.ms;
             }
@@ -309,6 +340,7 @@ impl Clock {
                         alarm.enabled = !alarm.enabled;
                         alarm.snoozed_until = None;
                     }
+                    AlarmRow::Puzzle => alarm.puzzle = !alarm.puzzle,
                     AlarmRow::Delete => self.screen = Screen::Confirm(Action::Delete, false),
                     AlarmRow::Sound => {
                         let sound = alarm.sound;

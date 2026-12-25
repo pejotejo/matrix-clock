@@ -12,6 +12,12 @@ Wi-Fi enables automatic time and the [artwork library](clock/ARTWORK.md). The cl
 
 **Join failed** means the clock could not join the network and get an address. Check the Wi-Fi name, password and frequency. **Save failed** means the clock joined but could not store the settings. Check the [firmware configuration key](FLASH.md#prepare-the-computer). A failed setup leaves the saved configuration in place. A successful Wi-Fi test does not verify MQTT. Check for **MQTT ONLINE** separately.
 
+## Automatic reconnection
+
+After **WiFi saved**, the clock reconnects to your home network on every power-up. If the router is offline or the clock cannot get an IP address, it keeps retrying in the background. **Connecting** or **WiFi retry** on the status screen means the clock is still trying. Home Assistant reconnects automatically when the broker is available.
+
+If the clock shows **Offline** after flashing, check that you used the same [configuration key](FLASH.md#prepare-the-computer). A new key or a factory reset requires setup again.
+
 ## Time
 
 The ESP requests UTC from `time.cloudflare.com` over SNTP once an hour. Fresh Home Assistant timestamps take priority. The clock displays Central European time with daylight saving. The weather city does not change the time zone.

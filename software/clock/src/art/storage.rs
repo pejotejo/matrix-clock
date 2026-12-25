@@ -202,7 +202,12 @@ impl Upload {
         Ok(())
     }
 
-    pub fn finish(self, flash: &mut impl NorFlash, clock: &mut Clock) -> IoResult {
+    /// Commit before selecting. A local game or edit can block playback without losing the upload.
+    pub fn finish(
+        self,
+        flash: &mut impl NorFlash,
+        clock: &mut Clock,
+    ) -> Result<bool, &'static str> {
         if self.written != self.length {
             return Err(BAD);
         }
@@ -222,6 +227,7 @@ impl Upload {
         // Keep a saved face selected through replacement, never through deletion.
         entry.id = index.slots[slot].map_or_else(|| index.revision.saturating_add(1), |old| old.id);
         index.slots[slot] = Some(entry);
-        index.save(flash, clock)
+        index.save(flash, clock)?;
+        Ok(clock.select_art(entry.face, entry.name()))
     }
 }

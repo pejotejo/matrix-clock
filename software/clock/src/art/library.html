@@ -75,7 +75,7 @@ meter{width:128px}
 <details>
 <summary>Import a saved pack</summary>
 <div class="tools"><input type="file" id="pack" accept=".art" aria-label="Saved artwork pack"><button id="import">Import</button></div>
-<p>A pack replaces an uploaded item with the same name and type.</p>
+<p>Uploads play or apply immediately and replace any matching name and type.</p>
 </details>
 
 <section>
@@ -95,7 +95,7 @@ async function request(path,body) {
   const response=await fetch(path,{method:body===undefined?'GET':'POST',body,cache:'no-store',redirect:'error',
     headers:{Authorization:'Basic '+btoa(String.fromCharCode(...new TextEncoder().encode('clock:'+$('key').value)))}});
   if(!response.ok) throw Error(response.status===401 ? 'Check your admin password.' : (await response.text()) || 'Request failed. Refresh and retry.');
-  return body===undefined ? response.json() : null;
+  return body===undefined ? response.json() : response.text();
 }
 async function run(work,message='Working…') {
   if(busy) return;
@@ -160,9 +160,9 @@ $('lock').onclick=()=>{$('key').value='';location.reload()};
 window.addEventListener('pagehide',()=>{$('key').value='';$('manager').hidden=true;$('login').hidden=false});
 async function upload(path,file) {
   if(!file) throw Error('Choose a file first.');
-  await request(path,file);
+  const result=await request(path,file);
   await refresh();
-  return 'Artwork saved.';
+  return result;
 }
 $('import').onclick=()=>run(async()=>{
   const file=$('pack').files[0];

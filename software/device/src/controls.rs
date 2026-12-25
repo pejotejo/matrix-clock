@@ -1,14 +1,14 @@
 use clock::{Input, Turn};
 
 pub struct Controls {
-    decoder: Decoder,
+    last_detent: i16,
     buttons: [Button; 4],
 }
 
 impl Controls {
-    pub fn new(phase: u8, down: [bool; 4]) -> Self {
+    pub fn new(edges: i16, down: [bool; 4]) -> Self {
         Self {
-            decoder: Decoder { phase, steps: 0 },
+            last_detent: edges,
             buttons: down.map(|pressed| Button {
                 pressed,
                 sample: pressed,
@@ -17,9 +17,17 @@ impl Controls {
         }
     }
 
-    pub fn poll(&mut self, phase: u8, down: [bool; 4], ms: u64, mut send: impl FnMut(Input)) {
-        if let Some(turn) = self.decoder.turn(phase) {
-            send(Input::ValueTurn(turn));
+    pub fn poll(&mut self, edges: i16, down: [bool; 4], ms: u64, mut send: impl FnMut(Input)) {
+        // The hardware counter keeps counting through panel swaps and flash writes.
+        // Leave partial detents in the delta so bouncing edges cancel on reversal.
+        let turns = edges.wrapping_sub(self.last_detent) / 4;
+        self.last_detent = self.last_detent.wrapping_add(turns * 4);
+        for _ in 0..turns.unsigned_abs() {
+            send(Input::ValueTurn(if turns > 0 {
+                Turn::Right
+            } else {
+                Turn::Left
+            }));
         }
         for (i, key) in self.buttons.iter_mut().enumerate() {
             if key.press(down[i], ms) {
@@ -30,36 +38,12 @@ impl Controls {
 }
 
 #[derive(Default)]
-struct Decoder {
-    phase: u8,
-    steps: i8,
-}
-#[derive(Default)]
 struct Button {
     pressed: bool,
     sample: bool,
     changed_at: u64,
 }
 
-impl Decoder {
-    fn turn(&mut self, next: u8) -> Option<Turn> {
-        let previous = core::mem::replace(&mut self.phase, next);
-        match (previous, next) {
-            (3, 1) | (1, 0) | (0, 2) | (2, 3) => self.steps += 1,
-            (3, 2) | (2, 0) | (0, 1) | (1, 3) => self.steps -= 1,
-            // Both contacts changed between samples. Discard the partial step.
-            (a, b) if a != b => self.steps = 0,
-            _ => {}
-        }
-        let turn = match self.steps {
-            4 => Turn::Right,
-            -4 => Turn::Left,
-            _ => return None,
-        };
-        self.steps = 0;
-        Some(turn)
-    }
-}
 impl Button {
     fn press(&mut self, down: bool, now_ms: u64) -> bool {
         if self.sample != down {
@@ -79,19 +63,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn four_transitions_per_detent_and_contact_bounce_cancels() {
-        let mut d = Decoder::default();
-        for phase in [2, 0, 2, 2, 3, 1] {
-            assert!(d.turn(phase).is_none());
+    fn delayed_polls_keep_detents_across_bounce_reversal_and_counter_wrap() {
+        let start = i16::MAX - 2;
+        let mut controls = Controls::new(start, [false; 4]);
+        let mut turns = Vec::new();
+        for delta in [1, 2, 1, 0, 3, 9, 8, 7, 8, -4] {
+            controls.poll(start.wrapping_add(delta), [false; 4], 0, |event| {
+                let Input::ValueTurn(t) = event else { panic!() };
+                turns.push(t);
+            });
         }
-        assert!(matches!(d.turn(0), Some(Turn::Right)));
-        for phase in [1, 3, 2] {
-            assert!(d.turn(phase).is_none());
-        }
-        assert!(matches!(d.turn(0), Some(Turn::Left)));
-        for phase in [2, 1, 0, 2, 3] {
-            assert!(d.turn(phase).is_none());
-        }
+        assert!(matches!(
+            turns.as_slice(),
+            [Turn::Right, Turn::Right, Turn::Left, Turn::Left, Turn::Left]
+        ));
     }
 
     #[test]
@@ -101,9 +86,7 @@ mod tests {
         for (ms, down) in [(0, true), (21, true), (25, false), (50, false)] {
             controls.poll(3, [down; 4], ms, |event| events.push(event));
         }
-        for phase in [1, 0, 2, 3] {
-            controls.poll(phase, [false; 4], 51, |event| events.push(event));
-        }
+        controls.poll(7, [false; 4], 51, |event| events.push(event));
         assert!(matches!(
             events.as_slice(),
             [

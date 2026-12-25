@@ -384,9 +384,11 @@ impl Clock {
         {
             self.screen = Screen::Faces(self.settings.face);
         }
-        if self.screen == Screen::Animations && !self.art.scenes().any(|(i, _)| i == self.cursor) {
-            self.cursor = self.art.first_scene();
-            self.scene_started = self.ms;
+        if !self.art.scenes().any(|(i, _)| i == self.scene) {
+            self.scene = self.art.first_scene();
+            if self.screen == Screen::Animations {
+                self.scene_started = self.ms;
+            }
         }
     }
 
@@ -397,7 +399,7 @@ impl Clock {
         }
         let (slot, elapsed) = match self.screen {
             Screen::Animations => (
-                self.cursor.checked_sub(SCENES.len()),
+                self.scene.checked_sub(SCENES.len()),
                 self.ms - self.scene_started,
             ),
             Screen::Time => (self.art.index.slot(self.settings.face), self.ms),
@@ -477,6 +479,14 @@ impl Clock {
         out.write_str("]}")
     }
 
+    fn select_art(&mut self, face: bool, name: &str) -> bool {
+        if face {
+            self.control("face", name) && self.control("page", "Time")
+        } else {
+            self.control("animation", name)
+        }
+    }
+
     pub fn change_art(&mut self, flash: &mut impl NorFlash, body: &str) -> IoResult {
         let invalid = "Invalid library action";
         let mut parts = body.split(':');
@@ -505,12 +515,8 @@ impl Clock {
             "show" if id < CUSTOM => index.hidden &= !(1 << id),
             "delete" if id >= CUSTOM => index.slots[id - CUSTOM] = None,
             "select" if id >= CUSTOM || index.visible(id) => {
-                let accepted = if face {
-                    self.control("face", name) && self.control("page", "Time")
-                } else {
-                    self.control("animation", name)
-                };
-                return accepted
+                return self
+                    .select_art(face, name)
                     .then_some(())
                     .ok_or("Finish the current action first");
             }

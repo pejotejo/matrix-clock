@@ -9,8 +9,8 @@ An ESP32-S3 alarm clock with a 64 × 32 RGB LED matrix, a speaker, three buttons
 | 1 | Previous page | Snooze |
 | 2 | Back one level or return to the first visible page | Snooze |
 | 3 | Next page | Snooze |
-| Turn the wheel | Browse, adjust a value or change music volume | No effect |
-| Press the wheel | Select, confirm or toggle playback | Dismiss this occurrence |
+| Turn the wheel | Browse, adjust a value or change music volume | Rotate the active dial on a puzzle alarm |
+| Press the wheel | Select, confirm or toggle playback | Dismiss a regular alarm or lock an aligned dial |
 
 Games take over the side buttons during play. Alarms take priority on every page, including hidden pages.
 
@@ -19,14 +19,16 @@ Games take over the side buttons during play. Alarms take priority on every page
 | Page | What’s on the clock |
 | --- | --- |
 | **Time** | The selected clock face, with a brief track or volume display when the wheel controls music. |
-| **Alarms** | Up to eight daily alarms. The list includes **Add alarm** when space is available. Each alarm has a time, on/off switch, delete option and [ringtone](software/clock/assets/audio/README.md). Classic, Birds, Sunrise and Chimes have audible previews. |
+| **Alarms** | Up to eight daily alarms. The list includes **Add alarm** when space is available. Each alarm has a time, on/off switch, optional puzzle, delete option and [ringtone](software/clock/assets/audio/README.md). Classic, Birds, Sunrise and Chimes have audible previews. |
 | **Weather** | Today’s temperature, high and low, rain probability and wind speed. The wheel cycles through today, four times of day, the next four days and sun and moon times. Sample forecasts are marked **DEMO**. |
-| **Animations** | 18 built-in scenes and [soundtracks](software/clock/assets/scenes/README.md), plus uploaded artwork. Turning the wheel changes the scene. Pressing it mutes or unmutes artwork, including clock faces. Alarms stay audible. |
+| **Animations** | 18 built-in scenes and [soundtracks](software/clock/assets/scenes/README.md), plus uploaded artwork. Turning the wheel changes the scene. Returning to the page reopens the last scene. Pressing it mutes or unmutes artwork, including clock faces. Alarms stay audible. |
 | **Music** | Track, artist, playback and volume for a Home Assistant media player. The wheel controls play, pause and volume here and on Time. Audio stays on the selected speaker. A local demo is available without MQTT. |
 | **Games** | Snake and Blocks. The wheel steers Snake or moves blocks. Buttons 1 and 3 rotate blocks and have no effect in Snake. Pressing the wheel pauses, resumes or restarts a finished game. Back returns to the game list. |
 | **Settings** | Volume, brightness, contrast, clock face, snooze duration, manual time, Wi-Fi, page visibility and factory reset. |
 
 ### Alarms and time
+
+**Puzzle** adds a three-dial safe to an individual alarm. It’s off by default. A lock marks puzzle alarms in the list. While the alarm rings, turn the red dial until its pointer faces straight up, then press the wheel to lock it. Each locked dial shows a checkmark. The third lock dismisses the alarm. Buttons 1–3 still snooze it, and the next ring starts a fresh puzzle.
 
 Snooze lasts 9 minutes by default, adjustable from 1 to 30 minutes. Each alarm has its own snooze timer. Dismissing an alarm leaves it enabled for the next day. Changing its time or disabling it clears its snooze.
 

@@ -181,7 +181,14 @@ impl Request {
                 self.setup = Some(bytes);
                 return Ok(Some(Response::ok("Testing Wi-Fi. Check the clock.")));
             }
-            Body::Art(upload) => upload.finish(&mut storage.art()?, clock)?,
+            Body::Art(upload) => {
+                let shown = upload.finish(&mut storage.art()?, clock)?;
+                return Ok(Some(Response::ok(if shown {
+                    "Artwork saved and selected."
+                } else {
+                    "Artwork saved. Finish the current action, then choose Play or Apply."
+                })));
+            }
             Body::Change(data) => clock.change_art(
                 &mut storage.art()?,
                 core::str::from_utf8(&data).map_err(|_| "Invalid action")?,

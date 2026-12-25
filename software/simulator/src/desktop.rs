@@ -19,6 +19,7 @@ struct Panel {
     hint: &'static str,
     sounding: bool,
     ringing: bool,
+    wheel_label: &'static str,
     sides: Option<(&'static str, &'static str)>,
 }
 
@@ -31,6 +32,7 @@ impl Panel {
             hint: "Press P to start",
             sounding: false,
             ringing: false,
+            wheel_label: "Press",
             sides: Some(("Previous", "Next")),
         }
     }
@@ -112,6 +114,7 @@ impl Simulator {
             hint: runtime.clock.hint(),
             sounding: audio.is_some(),
             ringing: runtime.clock.ringing(),
+            wheel_label: runtime.clock.wheel_label(),
             sides: runtime.clock.side_buttons(),
         };
         if self.panel != panel || self.error != error {

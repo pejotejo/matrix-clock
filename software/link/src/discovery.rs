@@ -39,6 +39,7 @@ pub fn state(clock: &Clock, pending: &str) -> String {
             result[format!("{prefix}_time")] = json!(format!("{:02}:{:02}:00", a.hour, a.minute));
             result[format!("{prefix}_tone")] = json!(a.sound.name());
             result[format!("{prefix}_enabled")] = json!(on(a.enabled));
+            result[format!("{prefix}_puzzle")] = json!(on(a.puzzle));
         }
     }
     result.to_string()
@@ -82,6 +83,7 @@ const ALARM: &[Item] = &[
     ("time", "time", "time"),
     ("switch", "enabled", "enabled"),
     ("select", "tone", "tone"),
+    ("switch", "puzzle", "puzzle"),
     ("button", "open", "edit on clock"),
     ("button", "delete", "request deletion"),
 ];

@@ -18,6 +18,7 @@ pub struct Snake {
     len: usize,
     food: u8,
     direction: usize,
+    turns: heapless::Deque<Turn, 3>,
     next_move: Option<u64>,
     finished: bool,
 }
@@ -32,6 +33,7 @@ impl Default for Snake {
             len: INITIAL_LEN,
             food: head + 4,
             direction: 0,
+            turns: heapless::Deque::new(),
             next_move: None,
             finished: false,
         }
@@ -43,24 +45,31 @@ impl Snake {
         if self.finished {
             *self = Self::default();
         }
-        self.next_move = if self.next_move.is_some() {
-            None
+        if self.next_move.is_some() {
+            self.pause();
         } else {
-            Some(ms + STEP_MS)
-        };
+            self.next_move = Some(ms + STEP_MS);
+        }
     }
 
     pub fn pause(&mut self) {
         self.next_move = None;
+        self.turns.clear();
     }
 
     pub fn turn(&mut self, turn: Turn) {
-        self.direction = turn.step(self.direction, 4);
+        // Apply rapid clicks on successive cells. Limit how far a fast spin can steer ahead.
+        if !self.finished {
+            let _ = self.turns.push_back(turn);
+        }
     }
 
     pub fn tick(&mut self, ms: u64) {
         if self.next_move.is_none_or(|due| ms < due) {
             return;
+        }
+        if let Some(turn) = self.turns.pop_front() {
+            self.direction = turn.step(self.direction, 4);
         }
         let current = usize::from(self.cells[0]);
         let (x, y) = (current % COLS, current / COLS);
@@ -145,25 +154,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rapid_turns_each_get_a_cell_even_after_a_late_tick() {
+        let mut game = Snake::default();
+        game.press(0);
+        let head = game.cells[0];
+        game.turn(Turn::Right);
+        game.turn(Turn::Left);
+        game.tick(STEP_MS + 80);
+        assert_eq!(game.cells[0], head + COLS as u8);
+        game.tick(STEP_MS * 2 + 80);
+        assert_eq!(game.cells[0], head + COLS as u8 + 1);
+        game.turn(Turn::Left);
+        game.turn(Turn::Left);
+        game.tick(STEP_MS * 3 + 80);
+        game.tick(STEP_MS * 4 + 80);
+        assert_eq!(game.cells[0], head);
+        assert!(!game.finished);
+    }
+
+    #[test]
     fn score_counts_food_and_resets_after_a_collision() {
         let mut game = Snake::default();
         game.press(0);
         for i in 1..=4 {
             game.tick(STEP_MS * i);
         }
-        // Turn back into the neck after eating the first fruit.
-        game.turn(Turn::Right);
-        game.turn(Turn::Right);
+        // Grow once more, then curl into the body in three distinct moves.
+        game.food = game.cells[0] + 1;
         game.tick(STEP_MS * 5);
+        for i in 6..=8 {
+            game.turn(Turn::Right);
+            game.tick(STEP_MS * i);
+        }
         assert!(game.finished);
         let mut frame = Matrix::default();
-        game.draw(&mut frame, STEP_MS * 5);
+        game.draw(&mut frame, STEP_MS * 8);
         let mut score = Matrix::default();
-        score.text(42, 17, b"1", AMBER);
+        score.text(42, 17, b"2", AMBER);
         for y in 17..24 {
             assert_eq!(frame.0[y][36..53], score.0[y][36..53]);
         }
-        game.press(STEP_MS * 6);
+        game.press(STEP_MS * 9);
         assert!(!game.finished);
         assert_eq!(game.len, INITIAL_LEN);
     }

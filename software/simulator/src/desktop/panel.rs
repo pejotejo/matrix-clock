@@ -171,16 +171,7 @@ impl Simulator {
                     .items_center()
                     .gap_4()
                     .child(self.button("less", "−", Input::ValueTurn(Turn::Left), cx))
-                    .child(self.button(
-                        "select",
-                        if self.panel.ringing {
-                            "Dismiss"
-                        } else {
-                            "Press"
-                        },
-                        Input::ValuePress,
-                        cx,
-                    ))
+                    .child(self.button("select", self.panel.wheel_label, Input::ValuePress, cx))
                     .child(self.button("more", "+", Input::ValueTurn(Turn::Right), cx)),
             )
             .child(
