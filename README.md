@@ -29,7 +29,7 @@ Games take over the side buttons during play. Alarms take priority on every page
 
 ### Alarms and time
 
-**Puzzle** adds a three-dial safe to an individual alarm. It’s off by default. A lock marks puzzle alarms in the list. While the alarm rings, turn the red dial until its pointer faces straight up, then press the wheel to lock it. Each locked dial shows a checkmark. The third lock dismisses the alarm. Buttons 1–3 still snooze it, and the next ring starts a fresh puzzle.
+**Puzzle** adds a three-dial safe to an individual alarm. It’s off by default. A lock marks puzzle alarms in the list. Each dial has a different white target on its rim. Turn the wheel to point at the target. When the dial fills red, press the wheel to lock it. Each locked dial shows a checkmark. The third lock dismisses the alarm. Buttons 1–3 still snooze it, and the next ring starts a fresh puzzle.
 
 Snooze lasts 9 minutes by default, adjustable from 1 to 30 minutes. Each alarm has its own snooze timer. Dismissing an alarm leaves it enabled for the next day. Changing its time or disabling it clears its snooze.
 

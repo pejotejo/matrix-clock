@@ -51,7 +51,7 @@ impl Clock {
     pub fn hint(&self) -> &'static str {
         if self.ringing() {
             return if self.puzzle().is_some() {
-                "Turn to twelve · Press to lock each dial · Buttons 1–3 snooze"
+                "Match the white mark · Press to lock · Buttons 1–3 snooze"
             } else {
                 "Buttons 1–3 snooze · Press the wheel to dismiss"
             };
