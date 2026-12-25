@@ -1,6 +1,6 @@
 # Matrix alarm clock
 
-An ESP32-S3 alarm clock with a 64 × 32 RGB LED matrix, a speaker, three buttons and a rotary wheel. It runs offline with daily alarms, ten clock faces, animated scenes and two games. Wi-Fi adds automatic time and a local artwork library. Home Assistant adds forecasts, music controls and remote access to the clock’s settings and alarms.
+An ESP32-S3 alarm clock with a 64 × 32 RGB LED matrix, a speaker, three buttons and a rotary wheel. It runs offline with daily alarms, ten clock faces, animated scenes and two games. Wi-Fi adds automatic time, a local artwork library and live images from an external renderer. Home Assistant adds forecasts, music controls and remote access to the clock’s settings and alarms.
 
 ## Buttons and wheel
 
@@ -24,6 +24,7 @@ Games take over the side buttons during play. Alarms take priority on every page
 | **Animations** | 18 built-in scenes and [soundtracks](software/clock/assets/scenes/README.md), plus uploaded artwork. Turning the wheel changes the scene. Returning to the page reopens the last scene. Pressing it mutes or unmutes artwork, including clock faces. Alarms stay audible. |
 | **Music** | Track, artist, playback and volume for a Home Assistant media player. The wheel controls play, pause and volume here and on Time. Audio stays on the selected speaker. A local demo is available without MQTT. |
 | **Games** | Snake and Blocks. The wheel steers Snake or moves blocks. Buttons 1 and 3 rotate blocks and have no effect in Snake. Pressing the wheel pauses, resumes or restarts a finished game. Back returns to the game list. |
+| **Live** | The latest image from an [external renderer](software/LIVE.md). It stays on screen until replaced or the clock restarts. |
 | **Settings** | Separate artwork and alarm volumes, brightness, contrast, clock face, snooze duration, manual time, Wi-Fi, page visibility and factory reset. |
 
 ### Alarms and time
@@ -51,4 +52,5 @@ The clock remembers settings, alarms and artwork across power cuts. It has no ba
 | [Wi-Fi and time](software/WIFI.md) | Network setup, local administration, time synchronization and reset |
 | [Home Assistant](software/home-assistant/README.md) | MQTT, local or remote installation, the automation blueprint, weather and music |
 | [Artwork and audio](software/clock/ARTWORK.md) | Creating, uploading and managing animations and faces, plus the ART1 file format |
+| [Live image API](software/LIVE.md) | Sending RGB images, measuring frame rates and running the sample renderer |
 | [Simulator and development](software/simulator/README.md) | Desktop controls, Wayland, headless testing, dependencies and project layout |

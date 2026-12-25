@@ -67,7 +67,7 @@ The simulator starts offline. Set environment variables before launching it in e
 | `CLOCK_MQTT_USER`, `CLOCK_MQTT_PASSWORD` | Dedicated broker credentials |
 | `CLOCK_MQTT_CA` | Path to a trusted DER CA certificate. Omit only on a trusted isolated network. |
 | `CLOCK_ID` | MQTT ID. Defaults to `simulator`. Use 1–32 ASCII letters, digits, hyphens or underscores. |
-| `CLOCK_HTTP_PORT`, `CLOCK_ADMIN_PASSWORD` | Port and nonempty password for the [artwork library](../clock/ARTWORK.md) at `http://127.0.0.1:PORT/art` |
+| `CLOCK_HTTP_PORT`, `CLOCK_ADMIN_PASSWORD` | Port and nonempty password for the [artwork library](../clock/ARTWORK.md) at `http://127.0.0.1:PORT/art` and the [live image API](../LIVE.md) at `http://127.0.0.1:PORT/live` |
 
 ## Source and checks
 

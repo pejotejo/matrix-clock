@@ -32,6 +32,7 @@ impl Clock {
             Screen::Sounds(sound) => sound.name(),
             Screen::Animations => self.scene_name(self.scene),
             Screen::Games => "Games",
+            Screen::Live => "Live",
             Screen::Snake => "Snake",
             Screen::Blocks => "Blocks",
             Screen::Settings => "Settings",
@@ -56,6 +57,7 @@ impl Clock {
             };
         }
         match self.screen {
+            Screen::Live => "Send a 64 × 32 RGB frame to POST /live",
             Screen::Pages(_) => "Press to show or hide · Keep one page visible",
             Screen::Network => "Press to start setup · Back to cancel",
             Screen::Connect => "Back to stop setup",
@@ -139,6 +141,7 @@ impl Clock {
             return m;
         }
         match self.screen {
+            Screen::Live => self.live.draw(&mut m),
             Screen::Network => self.network.info(&mut m),
             Screen::Connect => self.network.draw(&mut m),
             Screen::Time if self.ms < self.music.notice_until => self.music.draw(&mut m, self.ms),
@@ -313,7 +316,7 @@ impl Clock {
                         match i {
                             0 => level_number(m, y, self.settings.volume.artwork),
                             1 => level_number(m, y, self.settings.volume.alarm),
-                            2 => level_number(m, y, self.settings.brightness),
+                            2 => level_number(m, y, self.settings.brightness()),
                             3 => level_number(m, y, self.settings.contrast()),
                             5 => level_number(m, y, self.settings.snooze_minutes()),
                             _ => m.small(56, y, b">", WHITE),
@@ -340,7 +343,7 @@ impl Clock {
             }
             Screen::Brightness | Screen::Contrast | Screen::Volume | Screen::AlarmVolume => {
                 let level = match self.screen {
-                    Screen::Brightness => self.settings.brightness,
+                    Screen::Brightness => self.settings.brightness(),
                     Screen::Contrast => self.settings.contrast(),
                     Screen::AlarmVolume => self.settings.volume.alarm,
                     _ => self.settings.volume.artwork,

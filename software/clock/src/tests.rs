@@ -87,7 +87,7 @@ fn game_side_buttons_are_locked_until_back_and_blocks_rotate_both_ways() {
     let mut clock = Clock::boot(Settings::default(), None);
     drive(
         &mut clock,
-        &[Previous, Previous, ValuePress, Next, Previous],
+        &[Previous, Previous, Previous, ValuePress, Next, Previous],
     );
     assert_eq!(clock.label(), "Snake");
     assert!(clock.side_buttons().is_none());
@@ -104,6 +104,8 @@ fn game_side_buttons_are_locked_until_back_and_blocks_rotate_both_ways() {
     drive(&mut clock, &[ValuePress, Next, Previous]);
     assert_eq!(clock.label(), "Blocks");
     drive(&mut clock, &[Back, Next]);
+    assert_eq!(clock.label(), "Live");
+    clock.input(Next);
     assert_eq!(clock.label(), "Settings");
 }
 
@@ -113,7 +115,7 @@ fn game_pauses_on_exit_and_alarm_interrupts_blocks() {
     let mut settings = Settings::default();
     settings.alarms[0].enabled = true;
     let mut clock = Clock::boot(settings, Some(now));
-    drive(&mut clock, &[Previous, Previous, ValuePress]);
+    drive(&mut clock, &[Previous, Previous, Previous, ValuePress]);
     assert_eq!(clock.label(), "Snake");
     let start = clock.render();
     clock.tick(None, 300);
@@ -415,7 +417,7 @@ fn music_shares_controls_and_position_across_both_pages() {
     let mut reference = Clock::boot(Settings::default(), Some(now));
     reference.tick(None, 1500);
     assert!(clock.render() == reference.render());
-    drive(&mut clock, &[Previous, Previous, Previous]);
+    drive(&mut clock, &[Previous, Previous, Previous, Previous]);
     assert_eq!(clock.label(), "Music · Demo");
     assert_eq!(clock.audio().unwrap().offset_ms, 1500);
     clock.input(ValuePress);
@@ -954,6 +956,7 @@ fn page_visibility_wraps_and_settings_remain_reachable() {
     assert_eq!(c.page(), "Time");
     for key in [
         "show_settings",
+        "show_live",
         "show_weather",
         "show_animations",
         "show_music",
@@ -1032,4 +1035,49 @@ fn alarm_puzzles_stay_with_their_slots_and_default_to_off() {
     clock.tick(None, 60_000);
     assert!(clock.control("dismiss", "PRESS"));
     assert!(!clock.ringing());
+}
+
+#[test]
+fn live_keeps_only_the_latest_frame_and_yields_to_alarms() {
+    let mut settings = neutral_settings();
+    settings.alarms[0].enabled = true;
+    let mut clock = Clock::boot(settings, Some(time(1, 6, 59)));
+    let waiting = {
+        drive(&mut clock, &[Previous, Previous]);
+        assert_eq!(clock.page(), "Live");
+        clock.render()
+    };
+    clock.input(Back);
+    let time_page = clock.render();
+    let send = |clock: &mut Clock, red| {
+        let mut frame = std::boxed::Box::new([0; crate::live::FRAME_BYTES]);
+        frame[0] = red;
+        clock.receive_live(frame);
+    };
+    send(&mut clock, 100);
+    assert!(clock.render() == time_page);
+    clock.matrix_presented();
+    assert_eq!(clock.live_counts(), (1, 0, 0));
+    assert!(clock.control("page", "Live"));
+    send(&mut clock, 200);
+    assert_eq!(clock.render().0[0][0], 200 << 16);
+    clock.matrix_presented();
+    clock.matrix_presented();
+    assert_eq!(clock.live_counts(), (2, 1, 0));
+
+    clock.tick(None, 60_000);
+    assert!(clock.ringing());
+    let alarm = clock.render();
+    send(&mut clock, 255);
+    assert!(!clock.live_visible());
+    assert!(clock.render() == alarm);
+    clock.matrix_presented();
+    assert_eq!(clock.live_counts(), (3, 1, 60_000));
+    clock.input(ValuePress);
+    assert_eq!(clock.render().0[0][0], 0xff0000);
+    clock.matrix_presented();
+    assert_eq!(clock.live_counts(), (3, 2, 60_000));
+    let mut reboot = Clock::boot(clock.settings().clone(), None);
+    assert!(reboot.control("page", "Live"));
+    assert!(reboot.render() == waiting);
 }

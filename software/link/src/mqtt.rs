@@ -331,7 +331,8 @@ mod tests {
         if let Ok(file) = std::env::var("CLOCK_TEST_DISCOVERY") {
             std::fs::write(file, &dump).unwrap();
         }
-        assert_eq!(configs, 48);
+        assert_eq!(configs, 49);
+        assert!(dump.contains("show_live/config"));
         assert!(dump.contains("alarm_volume/config"));
         s.message(&mut clock, "matrix_clock/test/set/alarm_volume", "9", 2);
         assert!(dump.contains("alarm1_puzzle/config"));

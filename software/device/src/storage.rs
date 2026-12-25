@@ -244,6 +244,26 @@ mod tests {
     }
 
     #[test]
+    fn live_visibility_preserves_brightness_and_old_page_bits() {
+        use clock::{Clock, home_assistant::PAGE_SWITCHES};
+        let mut clock = Clock::boot(Settings::default(), None);
+        assert!(clock.control("show_settings", "OFF"));
+        assert!(clock.control("mute", "ON"));
+        for (index, key) in PAGE_SWITCHES.iter().enumerate() {
+            assert!(clock.control(key, "OFF"));
+            assert!(clock.control("brightness", "10"));
+            let (_, restored) = decode(&encode(1, clock.settings())).unwrap();
+            clock = Clock::boot(restored, None);
+            assert_eq!(clock.brightness(), 10);
+            assert!(clock::home_assistant::State::from(&clock).animations_muted);
+            for i in 0..PAGE_SWITCHES.len() {
+                assert_eq!(clock.settings().page_visible(i), i != index && i != 7);
+            }
+            assert!(clock.control(key, "ON"));
+        }
+    }
+
+    #[test]
     fn visibility_and_mute_round_trip_without_changing_alarm_records() {
         let mut clock = clock::Clock::boot(Settings::default(), None);
         for key in ["show_time", "show_settings", "show_weather"] {

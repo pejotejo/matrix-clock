@@ -1,10 +1,11 @@
-//! Single request per connection. Only the small settings form or a partial
-//! frame is buffered. The storage backend publishes a new item on finish.
+//! Single request per connection. Live frames stay in RAM and are published
+//! only after the entire body arrives. Artwork goes to the storage backend.
 use alloc::{borrow::Cow, boxed::Box, format, string::String, vec::Vec};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use clock::{
     Clock,
     art::{HTML, Upload},
+    live::FRAME_BYTES,
 };
 use embedded_storage::nor_flash::NorFlash;
 
@@ -41,6 +42,7 @@ impl Response {
 
 enum Body {
     Art(Box<Upload>),
+    Live(Vec<u8>),
     Change(Vec<u8>),
     Setup(Vec<u8>),
 }
@@ -139,6 +141,26 @@ impl Request {
                         )));
                     }
                     match route {
+                        ("GET", "/live") => {
+                            let (received, displayed, uptime_ms) = clock.live_counts();
+                            let stats = serde_json::json!({
+                                "visible": clock.live_visible(),
+                                "received": received,
+                                "displayed": displayed,
+                                "uptime_ms": uptime_ms,
+                            });
+                            return Ok(Some(Response::new(
+                                "200 OK",
+                                "application/json",
+                                format!("{stats}"),
+                            )));
+                        }
+                        ("POST", "/live") => {
+                            if self.left != FRAME_BYTES {
+                                return Err("Expected 6144 bytes of 64x32 RGB");
+                            }
+                            self.body = Some(Body::Live(Vec::with_capacity(FRAME_BYTES)));
+                        }
                         ("GET", "/health") => {
                             let stats = storage.diagnostics().ok_or("Hardware only")?;
                             return Ok(Some(Response::new("200 OK", "application/json", stats)));
@@ -165,11 +187,11 @@ impl Request {
         if chunk.len() > self.left {
             return Err("Excess body");
         }
-        if clock.ringing() {
+        if clock.ringing() && !matches!(self.body, Some(Body::Live(_))) {
             return Err("Alarm active");
         }
         match self.body.as_mut().unwrap() {
-            Body::Setup(buf) | Body::Change(buf) => buf.extend_from_slice(chunk),
+            Body::Setup(buf) | Body::Change(buf) | Body::Live(buf) => buf.extend_from_slice(chunk),
             Body::Art(upload) => upload.push(&mut storage.art()?, chunk)?,
         }
         self.left -= chunk.len();
@@ -177,6 +199,14 @@ impl Request {
             return Ok(None);
         }
         match self.body.take().unwrap() {
+            Body::Live(bytes) => {
+                let frame = bytes
+                    .into_boxed_slice()
+                    .try_into()
+                    .map_err(|_| "Invalid frame")?;
+                clock.receive_live(frame);
+                return Ok(Some(Response::ok("Frame received")));
+            }
             Body::Setup(bytes) => {
                 self.setup = Some(bytes);
                 return Ok(Some(Response::ok("Testing Wi-Fi. Check the clock.")));

@@ -271,6 +271,7 @@ pub fn run() -> ! {
                 .wait()
                 .map_err(|e| e.0)
                 .unwrap();
+            clock.matrix_presented();
         }
         if clock.factory_reset_requested() {
             let _ = stream.stop();

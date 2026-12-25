@@ -116,6 +116,92 @@ mod tests {
     }
 
     #[test]
+    fn live_http_requires_auth_and_only_replaces_complete_rgb_frames() {
+        let path = std::env::temp_dir().join(format!("clock-live-{}.art", std::process::id()));
+        let mut flash = ArtFile::open(&path).unwrap();
+        let mut clock = Clock::boot(Settings::default(), None);
+        assert!(clock.control("contrast", "5"));
+        assert!(clock.control("page", "Live"));
+        let settings = clock.settings().clone();
+        let header =
+            b"POST /live HTTP/1.1\r\nAuthorization: Bearer test\r\nContent-Length: 6144\r\n\r\n";
+        let denied = Request::default()
+            .consume(Access::Admin("other"), &mut clock, &mut flash, header)
+            .unwrap()
+            .unwrap();
+        assert!(denied.header.starts_with("HTTP/1.1 401"));
+        assert!(
+            Request::default()
+                .consume(Access::Portal("setup"), &mut clock, &mut flash, header)
+                .is_err()
+        );
+        for len in [0, 6143, 6145] {
+            let bad = format!(
+                "POST /live HTTP/1.1\r\nAuthorization: Bearer test\r\nContent-Length: {len}\r\n\r\n"
+            );
+            assert!(
+                Request::default()
+                    .consume(
+                        Access::Admin("test"),
+                        &mut clock,
+                        &mut flash,
+                        bad.as_bytes()
+                    )
+                    .is_err()
+            );
+        }
+        let mut pixels = [0; 6144];
+        pixels[..3].copy_from_slice(&[0x12, 0x34, 0x56]);
+        pixels[192..195].copy_from_slice(&[0, 255, 0]);
+        pixels[6141..].copy_from_slice(&[0, 0, 255]);
+        let mut req = Request::default();
+        for part in [header.as_slice(), &pixels[..6143]].concat().chunks(233) {
+            assert!(
+                req.consume(Access::Admin("test"), &mut clock, &mut flash, part)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert_eq!(clock.live_counts(), (0, 0, 0));
+        let reply = req
+            .consume(
+                Access::Admin("test"),
+                &mut clock,
+                &mut flash,
+                &pixels[6143..],
+            )
+            .unwrap()
+            .unwrap();
+        assert!(reply.header.starts_with("HTTP/1.1 200"));
+        let image = clock.render();
+        assert_eq!(image.0[0][0], 0x123456);
+        assert_eq!(image.0[1][0], 0x00ff00);
+        assert_eq!(image.0[31][63], 0x0000ff);
+        clock.matrix_presented();
+        let partial = [header.as_slice(), &[0; 3072]].concat();
+        assert!(
+            Request::default()
+                .consume(Access::Admin("test"), &mut clock, &mut flash, &partial)
+                .unwrap()
+                .is_none()
+        );
+        assert!(clock.render() == image);
+        let status = b"GET /live HTTP/1.1\r\nAuthorization: Bearer test\r\n\r\n";
+        let reply = Request::default()
+            .consume(Access::Admin("test"), &mut clock, &mut flash, status)
+            .unwrap()
+            .unwrap();
+        let stats: serde_json::Value = serde_json::from_str(&reply.body).unwrap();
+        assert_eq!(stats["received"], 1);
+        assert_eq!(stats["displayed"], 1);
+        assert_eq!(stats["visible"], true);
+        assert!(clock.settings() == &settings);
+        assert_eq!(clock.art_revision(), 0);
+        drop(flash);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn editor_pack_survives_fragmented_http_upload_and_reload() {
         let path =
             std::env::temp_dir().join(format!("alarm-clock-http-{}.art", std::process::id()));

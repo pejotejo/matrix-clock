@@ -13,6 +13,7 @@ pub(crate) enum Screen {
     Animations,
     Music,
     Games,
+    Live,
     Snake,
     Blocks,
     Settings,
@@ -28,13 +29,14 @@ pub(crate) enum Screen {
     Connect,
 }
 
-pub(crate) const PAGES: [Screen; 7] = [
+pub(crate) const PAGES: [Screen; 8] = [
     Screen::Time,
     Screen::Alarms,
     Screen::Weather,
     Screen::Animations,
     Screen::Music,
     Screen::Games,
+    Screen::Live,
     Screen::Settings,
 ];
 
@@ -272,7 +274,7 @@ impl Clock {
 
     fn turn(&mut self, turn: Turn) {
         match &mut self.screen {
-            Screen::Network | Screen::Connect => {}
+            Screen::Network | Screen::Connect | Screen::Live => {}
             Screen::Time | Screen::Music => self.music.adjust(self.ms, turn),
             Screen::Weather => self.cursor = turn.step(self.cursor, crate::weather::PAGES),
             Screen::Confirm(_, yes) => *yes = !*yes,
@@ -303,7 +305,9 @@ impl Clock {
             Screen::Contrast => {
                 self.settings.contrast_offset = turn.level(self.settings.contrast()) as i8 - 5
             }
-            Screen::Brightness => self.settings.brightness = turn.level(self.settings.brightness),
+            Screen::Brightness => self
+                .settings
+                .set_brightness(turn.level(self.settings.brightness())),
             Screen::Volume | Screen::AlarmVolume => {
                 let level = if self.screen == Screen::AlarmVolume {
                     &mut self.settings.volume.alarm
@@ -323,7 +327,7 @@ impl Clock {
     pub(crate) fn select(&mut self) {
         match self.screen {
             Screen::Network => self.screen = Screen::Connect,
-            Screen::Connect => {}
+            Screen::Connect | Screen::Live => {}
             Screen::Weather => self.turn(Turn::Right),
             Screen::Confirm(_, false) => self.back(),
             Screen::Confirm(Action::Reset, true) => self.reset_requested = true,

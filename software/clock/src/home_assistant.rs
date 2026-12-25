@@ -22,7 +22,7 @@ impl From<&Clock> for State {
             face: clock.settings.face,
             alarms: clock.settings.alarms.clone(),
             contrast: clock.settings.contrast(),
-            brightness: clock.settings.brightness,
+            brightness: clock.settings.brightness(),
             volume: clock.settings.volume.artwork,
             alarm_volume: clock.settings.volume.alarm,
             animations_muted: clock.settings.muted(),
@@ -38,22 +38,24 @@ use crate::{
 use chrono::{NaiveTime, Timelike};
 use heapless::String;
 
-pub const PAGES: [&str; 7] = [
+pub const PAGES: [&str; 8] = [
     "Time",
     "Alarms",
     "Weather",
     "Animations",
     "Music",
     "Games",
+    "Live",
     "Settings",
 ];
-pub const PAGE_SWITCHES: [&str; 7] = [
+pub const PAGE_SWITCHES: [&str; 8] = [
     "show_time",
     "show_alarms",
     "show_weather",
     "show_animations",
     "show_music",
     "show_games",
+    "show_live",
     "show_settings",
 ];
 pub const WEATHER: [&str; 4] = ["Today", "Hourly", "Next days", "Sun and moon"];
@@ -214,7 +216,7 @@ impl Clock {
     fn apply_control(&mut self, key: &str, value: &str) -> Option<()> {
         let level = || value.parse::<u8>().ok().filter(|v| (1..=10).contains(v));
         match key {
-            "brightness" => self.settings.brightness = level()?,
+            "brightness" => self.settings.set_brightness(level()?),
             "volume" => self.settings.volume.artwork = level()?,
             "alarm_volume" => self.settings.volume.alarm = level()?,
             "contrast" => self.settings.contrast_offset = level()? as i8 - 5,

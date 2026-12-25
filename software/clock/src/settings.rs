@@ -21,7 +21,10 @@ pub struct Alarm {
 pub struct Settings {
     #[serde(with = "alarm_list")]
     pub(crate) alarms: Alarms,
-    pub(crate) brightness: u8,
+    // The full journal has no spare byte. Bit 6 hides Live, preserving the
+    // Settings visibility bit in the older flags byte.
+    #[serde(alias = "brightness")]
+    pub(crate) brightness_flags: u8,
     #[serde(with = "volume_record")]
     pub(crate) volume: Volumes,
     pub(crate) dismissed_minute: Option<i64>,
@@ -162,7 +165,7 @@ impl Default for Settings {
                     ..Alarm::default()
                 })
                 .collect(),
-            brightness: 6,
+            brightness_flags: 6,
             volume: Volumes::shared(4),
             dismissed_minute: None,
             face: Face::Classic,
@@ -175,7 +178,16 @@ impl Default for Settings {
 }
 
 impl Settings {
-    const ALL_PAGES: u8 = (1 << crate::navigation::PAGES.len()) - 1;
+    const ALL_PAGES: u8 = ((1u16 << crate::navigation::PAGES.len()) - 1) as u8;
+    const LIVE: u8 = 1 << 6;
+    const SETTINGS: u8 = 1 << 7;
+
+    pub(crate) fn brightness(&self) -> u8 {
+        self.brightness_flags & !Self::LIVE
+    }
+    pub(crate) fn set_brightness(&mut self, level: u8) {
+        self.brightness_flags = (self.brightness_flags & Self::LIVE) | level;
+    }
 
     pub(crate) fn muted(&self) -> bool {
         self.flags & 1 != 0
@@ -184,7 +196,9 @@ impl Settings {
         self.flags = (self.flags & !1) | u8::from(muted);
     }
     pub(crate) fn hidden_pages(&self) -> u8 {
-        self.flags >> 1
+        ((self.flags & !Self::SETTINGS) >> 1)
+            | (self.brightness_flags & Self::LIVE)
+            | (self.flags & Self::SETTINGS)
     }
     pub fn page_visible(&self, index: usize) -> bool {
         index < crate::navigation::PAGES.len() && self.hidden_pages() & (1 << index) == 0
@@ -200,7 +214,8 @@ impl Settings {
         if next == Self::ALL_PAGES {
             return None;
         }
-        self.flags = (next << 1) | (self.flags & 1);
+        self.flags = ((next & !Self::LIVE) << 1) | (next & Self::SETTINGS) | (self.flags & 1);
+        self.brightness_flags = self.brightness() | (next & Self::LIVE);
         Some(())
     }
 
@@ -261,7 +276,7 @@ impl Settings {
                     && a.snoozed_until
                         .is_none_or(|ts| chrono::DateTime::from_timestamp(ts, 0).is_some())
             })
-            && (1..=10).contains(&self.brightness)
+            && (1..=10).contains(&self.brightness())
             && (1..=10).contains(&self.volume.artwork)
             && (1..=10).contains(&self.volume.alarm)
             && (-4..=5).contains(&self.contrast_offset)
@@ -319,7 +334,7 @@ impl From<LegacySettings> for Settings {
                     snoozed_until: old.snoozed_until[i],
                 })
                 .collect(),
-            brightness: old.brightness,
+            brightness_flags: old.brightness,
             volume: Volumes::shared(old.volume),
             dismissed_minute: old.dismissed_minute,
             face: old.face,

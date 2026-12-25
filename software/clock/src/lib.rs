@@ -12,6 +12,7 @@ mod faces;
 mod feeds;
 pub mod home_assistant;
 mod landscapes;
+pub mod live;
 pub mod matrix;
 mod motion;
 mod music;
@@ -74,6 +75,7 @@ struct ActiveAlarm {
 pub struct Clock {
     reset_requested: bool,
     art: art::Library,
+    live: live::Live,
     settings: Settings,
     network: home_assistant::NetworkView,
     ms: u64,
@@ -103,6 +105,7 @@ impl Clock {
         let mut clock = Self {
             reset_requested: false,
             art: art::Library::default(),
+            live: live::Live::default(),
             music: music::Music::new(settings.volume.artwork),
             weather: weather::Weather::default(),
             settings,
@@ -283,7 +286,7 @@ impl Clock {
     }
 
     pub fn brightness(&self) -> u8 {
-        self.settings.brightness
+        self.settings.brightness()
     }
 
     /// Normalized LED on-time. Give the first few steps more room for night use.

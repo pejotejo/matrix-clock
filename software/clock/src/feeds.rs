@@ -82,7 +82,7 @@ mod tests {
         let alarm_volume = clock.settings().volume.alarm;
         clock.input(ValueTurn(Right));
         assert_eq!(clock.take_media_command().as_deref(), Some("1|volume|80"));
-        for _ in 0..3 {
+        for _ in 0..4 {
             clock.input(Previous);
         }
         assert_eq!(clock.label(), "Music");

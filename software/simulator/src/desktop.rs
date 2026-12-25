@@ -117,6 +117,7 @@ impl Simulator {
             wheel_label: runtime.clock.wheel_label(),
             sides: runtime.clock.side_buttons(),
         };
+        runtime.clock.matrix_presented();
         if self.panel != panel || self.error != error {
             self.panel = panel;
             self.error = error;
